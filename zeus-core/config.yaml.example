@@ -1,0 +1,44 @@
+# ZEUS configuration file
+# Location: ~/.config/zeus/zeus.yaml (override with ZEUS_CONFIG env var)
+
+app_name: zeus
+version: "0.1.0"
+log_level: INFO
+
+ollama:
+  host: http://localhost:11434
+  model: llama3.1:8b
+  request_timeout: 60.0
+  embed_model: nomic-embed-text
+
+cloud:
+  enabled: false
+  default_provider: openai
+  default_model: gpt-4o-mini
+  # API keys are best set via environment variables (ZEUS_CLOUD_OPENAI_API_KEY, etc.)
+  openai_api_key: null
+  anthropic_api_key: null
+  google_api_key: null
+
+automation:
+  enabled: true
+  require_confirmation: true
+  allowed_apps: []
+  shell_timeout: 30.0
+
+voice:
+  stt_provider: faster-whisper
+  stt_model: base
+  tts_provider: piper
+  wake_word_enabled: false
+
+database:
+  path: ~/.local/share/zeus/zeus.db
+  echo: false
+
+server:
+  host: 127.0.0.1
+  port: 8765
+  reload: false
+  cors_origins:
+    - http://localhost:5173

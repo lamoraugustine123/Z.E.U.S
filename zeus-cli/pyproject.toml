@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zeus-cli"
+version = "0.1.0"
+description = "ZEUS AI Assistant - headless CLI"
+requires-python = ">=3.10"
+dependencies = [
+    "zeus-core",
+    "httpx>=0.25.0",
+    "tenacity>=8.2.0",
+]
+
+[project.scripts]
+zeus = "zeus_cli.main:main"
+
+[tool.hatch.build]
+include = ["src/"]
