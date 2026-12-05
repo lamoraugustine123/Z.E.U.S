@@ -11,13 +11,17 @@ from pydantic import BaseModel
 
 from zeus.api.routes import router as routes_router
 from zeus.api.websocket import router as websocket_router
+from zeus.automation.plugin import AutomationPlugin
 from zeus.config import get_settings
 from zeus.database import get_database
+from zeus.plugins.manager import PluginManager
+from zeus.plugins.registry import registry
 from zeus.utils.logging import configure_logging, get_logger
 
 logger = get_logger("zeus.main")
 
 _app_state: dict[str, Any] = {}
+_plugin_manager: PluginManager | None = None
 
 
 class HealthResponse(BaseModel):
@@ -32,7 +36,19 @@ async def lifespan(app: FastAPI):
     configure_logging(level=settings.log_level)
     logger.info("zeus.starting", version=settings.version)
     _app_state["db"] = get_database()
+
+    # Register automation plugin + its tools
+    global _plugin_manager
+    _plugin_manager = PluginManager()
+    automation = AutomationPlugin()
+    _plugin_manager.register(automation, enabled=True)
+    registry.register_many(automation.get_tools())
+    logger.info("zeus.plugins.registered", tools=len(registry.list()))
+
     yield
+
+    if _plugin_manager:
+        _plugin_manager.shutdown_all()
     logger.info("zeus.shutting_down")
 
 

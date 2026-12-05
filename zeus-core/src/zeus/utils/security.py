@@ -81,3 +81,14 @@ class PermissionManager:
 
     def require_confirmation_for(self, capability: str) -> bool:
         return self.require_confirmation or self.is_high_risk(capability)
+
+
+# Singleton permission manager
+_perm_manager: PermissionManager | None = None
+
+
+def get_permission_manager() -> PermissionManager:
+    global _perm_manager
+    if _perm_manager is None:
+        _perm_manager = PermissionManager()
+    return _perm_manager

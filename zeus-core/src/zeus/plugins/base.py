@@ -14,11 +14,13 @@ class Tool:
         description: str,
         parameters: dict[str, Any],
         handler: Any,
+        capability: str | None = None,
     ):
         self.name = name
         self.description = description
         self.parameters = parameters
         self.handler = handler
+        self.capability = capability
 
     def to_openai_schema(self) -> dict[str, Any]:
         return {

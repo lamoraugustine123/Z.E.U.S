@@ -8,6 +8,8 @@ from fastapi import APIRouter
 
 from zeus.database import get_database
 from zeus.llm.router import get_router
+from zeus.plugins.registry import registry
+from zeus.utils.security import CAPABILITIES, CAPABILITY_DESCRIPTIONS, get_permission_manager
 
 router = APIRouter(prefix="/api/v1")
 
@@ -77,3 +79,79 @@ def _extract_content(reply: Any) -> str:
             return message.get("content", "")
         return str(reply)
     return str(reply)
+
+
+# ---------- Permission routes ----------
+
+@router.get("/permissions", tags=["permissions"])
+async def list_permissions() -> list[dict[str, Any]]:
+    pm = get_permission_manager()
+    out = []
+    for cap in sorted(CAPABILITIES):
+        out.append(
+            {
+                "capability": cap,
+                "description": CAPABILITY_DESCRIPTIONS.get(cap, ""),
+                "granted": pm.check(cap),
+                "needs_prompt": pm.needs_prompt(cap),
+                "high_risk": pm.is_high_risk(cap),
+            }
+        )
+    return out
+
+
+@router.post("/permissions/{capability}/grant", tags=["permissions"])
+async def grant_permission(capability: str) -> dict[str, str]:
+    pm = get_permission_manager()
+    if capability not in CAPABILITIES:
+        return {"error": f"Unknown capability: {capability}"}
+    pm.grant(capability)
+    return {"status": "granted", "capability": capability}
+
+
+@router.post("/permissions/{capability}/deny", tags=["permissions"])
+async def deny_permission(capability: str) -> dict[str, str]:
+    pm = get_permission_manager()
+    if capability not in CAPABILITIES:
+        return {"error": f"Unknown capability: {capability}"}
+    pm.deny(capability)
+    return {"status": "denied", "capability": capability}
+
+
+@router.get("/permissions/{capability}/check", tags=["permissions"])
+async def check_permission(capability: str) -> dict[str, Any]:
+    pm = get_permission_manager()
+    if capability not in CAPABILITIES:
+        return {"error": f"Unknown capability: {capability}"}
+    return {
+        "capability": capability,
+        "granted": pm.check(capability),
+        "needs_prompt": pm.needs_prompt(capability),
+        "high_risk": pm.is_high_risk(capability),
+    }
+
+
+# ---------- Automation execution ----------
+
+@router.post("/automation/execute", tags=["automation"])
+async def execute_automation(tool: str, params: dict[str, Any] = {}) -> dict[str, Any]:
+    tool_obj = registry.get(tool)
+    if not tool_obj:
+        return {"error": f"Unknown tool: {tool}"}
+    if tool_obj.capability:
+        pm = get_permission_manager()
+        if not pm.check(tool_obj.capability):
+            if pm.needs_prompt(tool_obj.capability):
+                return {
+                    "error": f"Permission required: {tool_obj.capability}",
+                    "needs_prompt": True,
+                    "capability": tool_obj.capability,
+                }
+            return {"error": f"Permission denied: {tool_obj.capability}"}
+    try:
+        result = await tool_obj.handler(**params)
+        return result
+    except PermissionError as exc:
+        return {"error": str(exc), "needs_prompt": True}
+    except Exception as exc:
+        return {"error": str(exc)}
