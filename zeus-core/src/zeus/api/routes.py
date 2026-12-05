@@ -247,6 +247,71 @@ async def context_clipboard_history(limit: int = 20) -> dict[str, Any]:
     return {"history": get_context_provider().get_clipboard_history(limit=limit)}
 
 
+# ---------- System Stats ----------
+
+@router.get("/system/stats", tags=["system"])
+async def system_stats() -> dict[str, Any]:
+    """Get system health and performance stats."""
+    import psutil
+    import platform
+    
+    try:
+        cpu_percent = psutil.cpu_percent(interval=0.1)
+        cpu_freq = psutil.cpu_freq()
+        memory = psutil.virtual_memory()
+        disk = psutil.disk_usage('/')
+        
+        # GPU info (if available)
+        gpu_info = {}
+        try:
+            import GPUtil
+            gpus = GPUtil.getGPUs()
+            if gpus:
+                gpu = gpus[0]
+                gpu_info = {
+                    "name": gpu.name,
+                    "load": gpu.load * 100,
+                    "memory_used": gpu.memoryUsed,
+                    "memory_total": gpu.memoryTotal,
+                    "temperature": gpu.temperature,
+                }
+        except ImportError:
+            pass
+        
+        return {
+            "healthy": True,
+            "platform": platform.system(),
+            "platform_version": platform.version(),
+            "cpu": {
+                "usage_percent": cpu_percent,
+                "frequency_mhz": cpu_freq.current if cpu_freq else 0,
+                "cores_physical": psutil.cpu_count(logical=False),
+                "cores_logical": psutil.cpu_count(logical=True),
+            },
+            "memory": {
+                "used_gb": round(memory.used / (1024**3), 2),
+                "total_gb": round(memory.total / (1024**3), 2),
+                "usage_percent": memory.percent,
+            },
+            "disk": {
+                "used_gb": round(disk.used / (1024**3), 2),
+                "total_gb": round(disk.total / (1024**3), 2),
+                "usage_percent": round((disk.used / disk.total) * 100, 1),
+            },
+            "gpu": gpu_info,
+            "uptime_seconds": psutil.boot_time(),
+        }
+    except Exception as exc:
+        logger.warning("Failed to get system stats: %s", str(exc))
+        return {
+            "healthy": False,
+            "error": str(exc),
+            "cpu": {"usage_percent": 0},
+            "memory": {"usage_percent": 0, "used_gb": 0, "total_gb": 0},
+            "disk": {"usage_percent": 0, "used_gb": 0, "total_gb": 0},
+        }
+
+
 # ---------- Models ----------
 
 @router.get("/models", tags=["models"])

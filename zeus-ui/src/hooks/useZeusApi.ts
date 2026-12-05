@@ -94,6 +94,10 @@ export function useZeusApi() {
       return apiRequest("/models");
     },
 
+    async getSystemStats() {
+      return apiRequest("/system/stats");
+    },
+
     async sidecarStatus() {
       return invoke("sidecar_status");
     },

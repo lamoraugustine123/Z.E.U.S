@@ -9,9 +9,9 @@ interface ReactorProps {
 }
 
 const STATE_COLORS = {
-  idle: { primary: "#00ffff", secondary: "#00d4d4", tertiary: "#00a8a8", glow: "rgba(0, 255, 255" },
-  thinking: { primary: "#ffd700", secondary: "#e6c200", tertiary: "#cc9900", glow: "rgba(255, 215, 0" },
-  speaking: { primary: "#ff4444", secondary: "#e03333", tertiary: "#cc2222", glow: "rgba(255, 68, 68" },
+  idle: { primary: "#00ffff", secondary: "#00d4d4", glow: "rgba(0, 255, 255" },
+  thinking: { primary: "#ffd700", secondary: "#e6c200", glow: "rgba(255, 215, 0" },
+  speaking: { primary: "#ff4444", secondary: "#e03333", glow: "rgba(255, 68, 68" },
 };
 
 const STATE_LABELS = {
@@ -28,8 +28,6 @@ interface Ring {
   thickness: number;
   opacity: number;
   glowIntensity: number;
-  segments: number;
-  segmentOffset: number;
   tiltX: number;
   tiltY: number;
   color: { r: number; g: number; b: number };
@@ -74,12 +72,12 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
 
     function initRings(width: number, height: number) {
       const baseRadius = Math.min(width, height) * (compact ? 0.38 : 0.35);
-      const ringCount = compact ? 5 : 8;
+      const ringCount = compact ? 4 : 6;
       
       ringsRef.current = [];
       for (let i = 0; i < ringCount; i++) {
         const progress = i / (ringCount - 1);
-        const radius = baseRadius * (0.35 + progress * 0.65);
+        const radius = baseRadius * (0.3 + progress * 0.7);
         const isOuter = i === ringCount - 1;
         const isInner = i === 0;
         
@@ -87,14 +85,12 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
           radius,
           baseRadius: radius,
           rotation: Math.random() * Math.PI * 2,
-          rotationSpeed: (isOuter ? -1 : 1) * (0.0008 + Math.random() * 0.0012) * (progress + 0.5),
-          thickness: compact ? 2 : (isOuter ? 3 : isInner ? 2.5 : 1.5 + progress * 2),
-          opacity: isOuter ? 0.9 : isInner ? 0.7 : 0.4 + progress * 0.3,
-          glowIntensity: isOuter ? 1.0 : isInner ? 0.8 : 0.3 + progress * 0.4,
-          segments: isOuter ? 12 : isInner ? 8 : 6 + Math.floor(progress * 8),
-          segmentOffset: Math.random() * Math.PI * 2,
-          tiltX: (Math.random() - 0.5) * 0.3,
-          tiltY: (Math.random() - 0.5) * 0.3,
+          rotationSpeed: (isOuter ? -1 : 1) * (0.001 + Math.random() * 0.0015) * (progress + 0.5),
+          thickness: compact ? 2 : (isOuter ? 3 : isInner ? 2 : 1.5 + progress * 2),
+          opacity: isOuter ? 0.85 : isInner ? 0.6 : 0.35 + progress * 0.3,
+          glowIntensity: isOuter ? 1.0 : isInner ? 0.7 : 0.3 + progress * 0.4,
+          tiltX: (Math.random() - 0.5) * 0.25,
+          tiltY: (Math.random() - 0.5) * 0.25,
           color: colors.primary === "#00ffff" ? { r: 0, g: 255, b: 255 } : 
                colors.primary === "#ffd700" ? { r: 255, g: 215, b: 0 } : { r: 255, g: 68, b: 68 },
           pulsePhase: Math.random() * Math.PI * 2,
@@ -103,7 +99,7 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
     }
 
     function initParticles(width: number, height: number) {
-      const count = compact ? 30 : 80;
+      const count = compact ? 20 : 50;
       particlesRef.current = [];
       const ringCount = ringsRef.current.length;
       
@@ -111,7 +107,7 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
         const ringIndex = Math.floor(Math.random() * ringCount);
         const ring = ringsRef.current[ringIndex];
         const angle = Math.random() * Math.PI * 2;
-        const radius = ring.baseRadius * (0.7 + Math.random() * 0.6);
+        const radius = ring.baseRadius * (0.75 + Math.random() * 0.5);
         
         particlesRef.current.push({
           x: width / 2,
@@ -119,8 +115,8 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
           z: (Math.random() - 0.5) * 20,
           angle,
           radius,
-          speed: 0.001 + Math.random() * 0.004,
-          size: compact ? 1 : 1.5 + Math.random() * 2.5,
+          speed: 0.0015 + Math.random() * 0.003,
+          size: compact ? 1 : 1.5 + Math.random() * 2,
           ringIndex,
           color: ring.color,
         });
@@ -129,54 +125,47 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
 
     function drawRing(ctx: CanvasRenderingContext2D, ring: Ring, centerX: number, centerY: number, time: number, pulseIntensity: number, speakIntensity: number) {
       const { r, g, b } = ring.color;
-      const dynamicRadius = ring.radius * (1 + pulseIntensity * 0.15 + speakIntensity * 0.2);
-      const dynamicThickness = ring.thickness * (1 + pulseIntensity * 0.3);
-      const dynamicOpacity = ring.opacity * (0.6 + pulseIntensity * 0.4 + speakIntensity * 0.3);
+      const dynamicRadius = ring.radius * (1 + pulseIntensity * 0.15 + speakIntensity * 0.15);
+      const dynamicThickness = ring.thickness * (1 + pulseIntensity * 0.2);
+      const dynamicOpacity = ring.opacity * (0.7 + pulseIntensity * 0.3 + speakIntensity * 0.2);
       
-      ring.rotation += ring.rotationSpeed * (state === "thinking" ? 1.5 : state === "speaking" ? 2 : 1);
+      ring.rotation += ring.rotationSpeed * (state === "thinking" ? 1.3 : state === "speaking" ? 1.8 : 1);
       
       ctx.save();
       ctx.translate(centerX, centerY);
       
-      const tiltX = ring.tiltX * Math.sin(time * 0.5 + ring.pulsePhase);
-      const tiltY = ring.tiltY * Math.cos(time * 0.7 + ring.pulsePhase);
+      const tiltX = ring.tiltX * Math.sin(time * 0.4 + ring.pulsePhase);
+      const tiltY = ring.tiltY * Math.cos(time * 0.6 + ring.pulsePhase);
       
-      ctx.transform(1, tiltY * 0.1, tiltX * 0.1, 1, 0, 0);
+      ctx.transform(1, tiltY * 0.08, tiltX * 0.08, 1, 0, 0);
       
-      const segmentAngle = (Math.PI * 2) / ring.segments;
+      const gradient = ctx.createLinearGradient(
+        -dynamicRadius, -dynamicRadius,
+        dynamicRadius, dynamicRadius
+      );
+      gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${dynamicOpacity * 0.4})`);
+      gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${dynamicOpacity})`);
+      gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${dynamicOpacity * 0.4})`);
       
-      for (let s = 0; s < ring.segments; s++) {
-        const segAngle = s * segmentAngle + ring.rotation + ring.segmentOffset;
-        const nextAngle = segAngle + segmentAngle * 0.7;
-        
-        const pulse = Math.sin(time * 3 + s * 0.5 + ring.pulsePhase) * 0.15 + 0.85;
-        const segRadius = dynamicRadius * pulse;
-        const segThickness = dynamicThickness * pulse;
-        const segOpacity = dynamicOpacity * pulse;
-        
-        const gradient = ctx.createLinearGradient(
-          Math.cos(segAngle) * segRadius, Math.sin(segAngle) * segRadius,
-          Math.cos(nextAngle) * segRadius, Math.sin(nextAngle) * segRadius
-        );
-        gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${segOpacity * 0.5})`);
-        gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${segOpacity})`);
-        gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${segOpacity * 0.5})`);
-        
-        ctx.beginPath();
-        ctx.arc(0, 0, segRadius, segAngle, nextAngle);
-        ctx.lineWidth = segThickness;
-        ctx.strokeStyle = gradient;
-        ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
-        ctx.shadowBlur = compact ? 8 * ring.glowIntensity : 16 * ring.glowIntensity;
-        ctx.stroke();
-      }
+      const pulse = 1 + Math.sin(time * 2 + ring.pulsePhase) * pulseIntensity * 0.15;
+      const finalRadius = dynamicRadius * pulse;
+      const finalThickness = dynamicThickness * pulse;
+      const finalOpacity = dynamicOpacity * pulse;
+      
+      ctx.beginPath();
+      ctx.arc(0, 0, finalRadius, 0, Math.PI * 2);
+      ctx.lineWidth = finalThickness;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${finalOpacity})`;
+      ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+      ctx.shadowBlur = compact ? 10 * ring.glowIntensity : 20 * ring.glowIntensity;
+      ctx.stroke();
       
       if (state === "speaking" && speakIntensity > 0) {
-        for (let w = 0; w < 2; w++) {
-          const waveRadius = dynamicRadius * (1 + Math.sin(time * 10 + w * Math.PI) * 0.08 * speakIntensity);
+        for (let w = 0; w < 3; w++) {
+          const waveRadius = finalRadius * (1 + Math.sin(time * 8 + w * 2) * 0.1 * speakIntensity);
           ctx.beginPath();
           ctx.arc(0, 0, waveRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.2 * speakIntensity * (1 - w * 0.4)})`;
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.25 * speakIntensity * (1 - w * 0.3)})`;
           ctx.lineWidth = compact ? 1 : 1.5;
           ctx.shadowBlur = 0;
           ctx.stroke();
@@ -194,11 +183,11 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
         const inner = ringsRef.current[i];
         const outer = ringsRef.current[i + 1];
         
-        const flowCount = compact ? 3 : 6;
+        const flowCount = compact ? 2 : 4;
         for (let f = 0; f < flowCount; f++) {
-          const flowAngle = (time * 2 + f * (Math.PI * 2 / flowCount) + i) % (Math.PI * 2);
-          const innerR = inner.radius * (1 + Math.sin(time * 3 + i + f) * 0.1);
-          const outerR = outer.radius * (1 + Math.sin(time * 3 + i + f + 1) * 0.1);
+          const flowAngle = (time * 1.5 + f * (Math.PI * 2 / flowCount) + i * 0.5) % (Math.PI * 2);
+          const innerR = inner.radius * (1 + Math.sin(time * 2 + i + f) * 0.08);
+          const outerR = outer.radius * (1 + Math.sin(time * 2 + i + f + 0.5) * 0.08);
           
           const { r, g, b } = inner.color;
           
@@ -207,34 +196,36 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
             centerX + Math.cos(flowAngle) * innerR,
             centerY + Math.sin(flowAngle) * innerR
           );
-          ctx.lineTo(
+          ctx.quadraticCurveTo(
+            centerX + Math.cos(flowAngle + 0.05) * ((innerR + outerR) / 2),
+            centerY + Math.sin(flowAngle + 0.05) * ((innerR + outerR) / 2),
             centerX + Math.cos(flowAngle + 0.1) * outerR,
             centerY + Math.sin(flowAngle + 0.1) * outerR
           );
           
-          const flowOpacity = (0.3 + Math.sin(time * 5 + f) * 0.2) * (state === "speaking" ? 1.5 : 1);
+          const flowOpacity = (0.25 + Math.sin(time * 4 + f) * 0.15) * (state === "speaking" ? 1.5 : 1);
           ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${flowOpacity})`;
-          ctx.lineWidth = compact ? 1 : 2;
+          ctx.lineWidth = compact ? 1 : 1.5;
           ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = 8;
           ctx.stroke();
         }
       }
     }
 
-    function drawCore(ctx: CanvasRenderingContext2D, centerX: number, centerY: number, pulseIntensity: number) {
+    function drawCore(ctx: CanvasRenderingContext2D, centerX: number, centerY: number, time: number, pulseIntensity: number) {
       const innerRing = ringsRef.current[0];
-      const coreRadius = innerRing.radius * 0.25 * (1 + pulseIntensity * 0.5);
+      const coreRadius = innerRing.radius * 0.22 * (1 + pulseIntensity * 0.4);
       const { r, g, b } = innerRing.color;
       
-      const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, coreRadius * 2);
+      const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, coreRadius * 2.5);
       gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
       gradient.addColorStop(0.3, `rgba(${r}, ${g}, ${b}, 0.8)`);
-      gradient.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, 0.4)`);
+      gradient.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, 0.3)`);
       gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       
       ctx.beginPath();
-      ctx.arc(centerX, centerY, coreRadius * 2, 0, Math.PI * 2);
+      ctx.arc(centerX, centerY, coreRadius * 2.5, 0, Math.PI * 2);
       ctx.fillStyle = gradient;
       ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
       ctx.shadowBlur = compact ? 20 : 40;
@@ -244,10 +235,25 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
       ctx.arc(centerX, centerY, coreRadius, 0, Math.PI * 2);
       const coreGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, coreRadius);
       coreGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
-      coreGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.6)`);
+      coreGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.7)`);
       ctx.fillStyle = coreGrad;
       ctx.shadowBlur = compact ? 15 : 30;
       ctx.fill();
+      
+      if (state === "thinking") {
+        for (let i = 0; i < 3; i++) {
+          const orbitR = coreRadius * (1.8 + i * 0.6);
+          const orbitAngle = time * (1.5 + i * 0.5) + i * 2;
+          const orbitX = centerX + Math.cos(orbitAngle) * orbitR;
+          const orbitY = centerY + Math.sin(orbitAngle) * orbitR;
+          
+          ctx.beginPath();
+          ctx.arc(orbitX, orbitY, compact ? 2 : 3, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.6 - i * 0.15})`;
+          ctx.shadowBlur = 10;
+          ctx.fill();
+        }
+      }
     }
 
     function draw() {
@@ -268,16 +274,16 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
 
       ctx.clearRect(0, 0, width, height);
 
-      const pulseIntensity = state === "thinking" ? 0.4 + Math.sin(time * 2.5) * 0.25 : 0.15;
-      const speakIntensity = state === "speaking" ? audioLevel * 1.5 : 0;
+      const pulseIntensity = state === "thinking" ? 0.35 + Math.sin(time * 2) * 0.2 : 0.12;
+      const speakIntensity = state === "speaking" ? audioLevel * 1.3 : 0;
 
       const bgGradient = ctx.createRadialGradient(
         centerX, centerY, 0,
-        centerX, centerY, Math.max(width, height) * 0.6
+        centerX, centerY, Math.max(width, height) * 0.55
       );
       const { r: br, g: bg, b: bb } = ringsRef.current[0]?.color || { r: 0, g: 255, b: 255 };
-      bgGradient.addColorStop(0, `rgba(${br}, ${bg}, ${bb}, 0.08)`);
-      bgGradient.addColorStop(0.3, `rgba(${br}, ${bg}, ${bb}, 0.03)`);
+      bgGradient.addColorStop(0, `rgba(${br}, ${bg}, ${bb}, 0.06)`);
+      bgGradient.addColorStop(0.3, `rgba(${br}, ${bg}, ${bb}, 0.02)`);
       bgGradient.addColorStop(1, `rgba(${br}, ${bg}, ${bb}, 0)`);
       ctx.fillStyle = bgGradient;
       ctx.fillRect(0, 0, width, height);
@@ -288,30 +294,30 @@ export default function Reactor({ state, audioLevel = 0, compact = false }: Reac
         drawRing(ctx, ring, centerX, centerY, time, pulseIntensity, speakIntensity);
       });
 
-      drawCore(ctx, centerX, centerY, pulseIntensity);
+      drawCore(ctx, centerX, centerY, time, pulseIntensity);
 
       particlesRef.current.forEach((p) => {
         const ring = ringsRef.current[p.ringIndex];
         if (!ring) return;
         
         if (state !== "idle") {
-          p.angle += p.speed * (state === "thinking" ? 1.2 : 2.5);
+          p.angle += p.speed * (state === "thinking" ? 1 : 2);
         }
         
-        const radiusVariation = Math.sin(time * 1.5 + p.angle * 3) * 8;
-        p.radius = ring.baseRadius * 0.85 + radiusVariation;
+        const radiusVariation = Math.sin(time * 1.2 + p.angle * 2) * 6;
+        p.radius = ring.baseRadius * 0.8 + radiusVariation;
         p.x = centerX + Math.cos(p.angle) * p.radius;
         p.y = centerY + Math.sin(p.angle) * p.radius;
-        p.z += Math.sin(time * 0.5 + p.angle) * 0.3;
+        p.z += Math.sin(time * 0.4 + p.angle) * 0.2;
         
-        const particleAlpha = (state === "idle" ? 0.2 : 0.5) + Math.sin(time * 3 + p.angle * 2) * 0.2;
-        const particleSize = p.size * (0.7 + Math.sin(time * 2 + p.angle) * 0.3);
+        const particleAlpha = (state === "idle" ? 0.15 : 0.4) + Math.sin(time * 2.5 + p.angle) * 0.15;
+        const particleSize = p.size * (0.8 + Math.sin(time * 1.5 + p.angle) * 0.2);
         
         ctx.beginPath();
         ctx.arc(p.x, p.y, particleSize, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${particleAlpha})`;
         ctx.shadowColor = `rgb(${p.color.r}, ${p.color.g}, ${p.color.b})`;
-        ctx.shadowBlur = compact ? 6 : 12;
+        ctx.shadowBlur = compact ? 5 : 10;
         ctx.fill();
       });
 

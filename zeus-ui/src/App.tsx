@@ -9,7 +9,7 @@ import SystemTray from "./components/SystemTray";
 import SettingsPanel from "./components/SettingsPanel";
 
 type ReactorState = "idle" | "thinking" | "speaking";
-type Panel = "neural" | "galaxy" | null;
+type Panel = "galaxy" | null;
 
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -18,6 +18,7 @@ export default function App() {
   const [reactorState, setReactorState] = useState<ReactorState>("idle");
   const [audioLevel, setAudioLevel] = useState(0);
   const [highlightedNote, setHighlightedNote] = useState<string | undefined>(undefined);
+  const [activeModel, setActiveModel] = useState<string>("qwen3:1.7b");
   const api = useZeusApi();
   const {
     conversationId,
@@ -74,6 +75,7 @@ export default function App() {
           timestamp: now,
           metadata: { model: res.model, tool_calls: res.tool_calls },
         });
+        if (res.model) setActiveModel(res.model);
         setReactorState("speaking");
         const interval = setInterval(() => setAudioLevel(Math.random() * 0.8 + 0.2), 50);
         setTimeout(() => {
@@ -157,15 +159,6 @@ export default function App() {
               </svg>
               Chat
             </button>
-            <button className="nav-btn" data-view="dashboard">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="7" height="9" rx="1" />
-                <rect x="14" y="3" width="7" height="5" rx="1" />
-                <rect x="14" y="12" width="7" height="9" rx="1" />
-                <rect x="3" y="16" width="7" height="5" rx="1" />
-              </svg>
-              Dashboard
-            </button>
           </nav>
         </div>
         <div className="header-center">
@@ -174,16 +167,6 @@ export default function App() {
           </span>
         </div>
         <div className="header-right">
-          <button className="icon-btn" onClick={() => togglePanel("neural")} aria-label="Neural Core">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h6z" />
-              <path d="M12 18h6" />
-              <path d="M12 14h6" />
-              <path d="M12 10h6" />
-              <path d="M12 6h6" />
-            </svg>
-            <span className="btn-tooltip">Neural Core</span>
-          </button>
           <button className="icon-btn" onClick={() => togglePanel("galaxy")} aria-label="Galaxy">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="12" cy="12" r="10" opacity="0.3" />
@@ -214,136 +197,129 @@ export default function App() {
       </header>
 
       <main className="zeus-main">
-        {openPanel === "neural" && (
-          <aside className="side-panel neural-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="panel-header">
-              <h3>NEURAL CORE</h3>
-              <button className="panel-close" onClick={() => setOpenPanel(null)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-            <div className="panel-content">
-              <NeuralCore />
-            </div>
-          </aside>
-        )}
-
-        <div className="main-content">
-          <section className="chat-section">
-            <div className="chat-header">
-              <h2>
-                {conversationId ? `Conversation #${conversationId}` : "ZEUS"}
-              </h2>
-              <div className="chat-actions">
-                <button className="action-btn" onClick={() => handleNewConversation()}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  New
-                </button>
+        {/* LEFT: Neural Core + Chat */}
+        <aside className="left-column" onClick={(e) => e.stopPropagation()}>
+          <div className="neural-core-wrapper">
+            <NeuralCore activeModel={activeModel} />
+          </div>
+          
+          <div className="chat-wrapper">
+            <section className="chat-section">
+              <div className="chat-header">
+                <h2>
+                  {conversationId ? `Conversation #${conversationId}` : "ZEUS"}
+                </h2>
+                <div className="chat-actions">
+                  <button className="action-btn" onClick={() => handleNewConversation()}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    New
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="messages-container">
-              <div className="message-list-wrapper">
-                {messages.map((m) => (
-                  <div key={m.id} className={`message ${m.role}`}>
-                    <div className="message-avatar">
-                      {m.role === "user" ? (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                          <circle cx="12" cy="7" r="4" />
-                        </svg>
-                      ) : (
+              <div className="messages-container">
+                <div className="message-list-wrapper">
+                  {messages.map((m) => (
+                    <div key={m.id} className={`message ${m.role}`}>
+                      <div className="message-avatar">
+                        {m.role === "user" ? (
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                          </svg>
+                        ) : (
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h6z" />
+                          </svg>
+                        )}
+                      </div>
+                      <div className="message-bubble">
+                        <div className="message-content">{m.content}</div>
+                        {m.metadata && (
+                          <div className="message-meta">
+                            <span className="meta-model">
+                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <rect x="2" y="3" width="20" height="14" rx="2" />
+                                <path d="M8 21h8M12 17v4" />
+                              </svg>
+                              {m.metadata.model}
+                            </span>
+                            {m.metadata.tool_calls && m.metadata.tool_calls.length > 0 && (
+                              <span className="meta-tools">
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                                </svg>
+                                {m.metadata.tool_calls.length} tool{ m.metadata.tool_calls.length > 1 ? "s" : "" }
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {loading && (
+                    <div className="message assistant loading">
+                      <div className="message-avatar">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h6z" />
                         </svg>
-                      )}
-                    </div>
-                    <div className="message-bubble">
-                      <div className="message-content">{m.content}</div>
-                      {m.metadata && (
-                        <div className="message-meta">
-                          <span className="meta-model">
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <rect x="2" y="3" width="20" height="14" rx="2" />
-                              <path d="M8 21h8M12 17v4" />
-                            </svg>
-                            {m.metadata.model}
-                          </span>
-                          {m.metadata.tool_calls && m.metadata.tool_calls.length > 0 && (
-                            <span className="meta-tools">
-                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-                              </svg>
-                              {m.metadata.tool_calls.length} tool{ m.metadata.tool_calls.length > 1 ? "s" : "" }
-                            </span>
-                          )}
+                      </div>
+                      <div className="message-bubble typing">
+                        <div className="typing-indicator">
+                          <span></span>
+                          <span></span>
+                          <span></span>
                         </div>
-                      )}
-                    </div>
-                  </div>
-                )                )}
-                {loading && (
-                  <div className="message assistant loading">
-                    <div className="message-avatar">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h6z" />
-                      </svg>
-                    </div>
-                    <div className="message-bubble typing">
-                      <div className="typing-indicator">
-                        <span></span>
-                        <span></span>
-                        <span></span>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
+              <form className="input-form" onSubmit={(e) => { e.preventDefault(); }}>
+                <div className="input-wrapper">
+                  <input
+                    type="text"
+                    placeholder="Message ZEUS..."
+                    disabled={loading || !conversationId}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        const text = e.currentTarget.value.trim();
+                        if (text) handleSend(text);
+                        e.currentTarget.value = "";
+                      }
+                    }}
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading || !conversationId}
+                    className="send-btn"
+                    aria-label="Send"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="22" y1="2" x2="11" y2="13" />
+                      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </aside>
 
-            <div className="reactor-center" role="status" aria-live="polite">
-              <Reactor state={reactorState} audioLevel={audioLevel} />
-            </div>
-
-            <form className="input-form" onSubmit={(e) => { e.preventDefault(); }}>
-              <div className="input-wrapper">
-                <input
-                  type="text"
-                  placeholder="Message ZEUS..."
-                  disabled={loading || !conversationId}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      const text = e.currentTarget.value.trim();
-                      if (text) handleSend(text);
-                      e.currentTarget.value = "";
-                    }
-                  }}
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  disabled={loading || !conversationId}
-                  className="send-btn"
-                  aria-label="Send"
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                </button>
-              </div>
-            </form>
-          </section>
+        {/* CENTER: Reactor */}
+        <div className="center-column">
+          <div className="reactor-center" role="status" aria-live="polite">
+            <Reactor state={reactorState} audioLevel={audioLevel} />
+          </div>
         </div>
 
+        {/* RIGHT: Galaxy */}
         {openPanel === "galaxy" && (
-          <aside className="side-panel galaxy-panel" onClick={(e) => e.stopPropagation()}>
+          <aside className="right-column galaxy-panel" onClick={(e) => e.stopPropagation()}>
             <div className="panel-header">
               <h3>GALAXY</h3>
               <button className="panel-close" onClick={() => setOpenPanel(null)}>
