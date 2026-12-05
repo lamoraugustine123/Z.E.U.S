@@ -8,16 +8,32 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from zeus.database import get_database
+from zeus.llm.router import get_router
 
 logger = logging.getLogger("zeus.api.websocket")
 
 router = APIRouter()
 
 
+def _extract_content(reply: Any) -> str:
+    if isinstance(reply, str):
+        return reply
+    if isinstance(reply, dict):
+        message = reply.get("message", {})
+        if isinstance(message, dict):
+            return message.get("content", "")
+        return str(reply)
+    return str(reply)
+
+
+from typing import Any  # noqa: E402
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
     db = get_database()
+    router_llm = get_router()
     try:
         while True:
             data = await ws.receive_text()
@@ -31,14 +47,17 @@ async def websocket_endpoint(ws: WebSocket):
                 message = payload.get("message", "")
                 cid = payload.get("conversation_id") or db.create_conversation()
                 db.add_message(cid, "user", message)
-                reply = f"Echo: {message}"
-                db.add_message(cid, "assistant", reply)
+                reply = await router_llm.chat(
+                    [{"role": "user", "content": message}], stream=False
+                )
+                content = _extract_content(reply)
+                db.add_message(cid, "assistant", content)
                 await ws.send_text(
                     json.dumps(
                         {
                             "type": "chat",
                             "conversation_id": cid,
-                            "message": reply,
+                            "message": content,
                         }
                     )
                 )

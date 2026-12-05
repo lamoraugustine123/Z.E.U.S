@@ -47,7 +47,7 @@ class LLMRouter:
         try:
             results["ollama"] = await self.ollama.health_check()
         except Exception as exc:
-            logger.warning("router.ollama_health_failed", error=str(exc))
+            logger.warning("router.ollama_health_failed error=%s", str(exc))
             results["ollama"] = False
         for provider in ("openai", "anthropic", "google"):
             p = self._cloud(provider)
@@ -58,7 +58,7 @@ class LLMRouter:
         try:
             return await self.ollama.list_models()
         except Exception as exc:
-            logger.warning("router.list_models_failed", error=str(exc))
+            logger.warning("router.list_models_failed: %s", str(exc))
             return []
 
     async def chat(
@@ -76,7 +76,7 @@ class LLMRouter:
             try:
                 return await self.ollama.chat(model, messages, stream=stream, **kwargs)
             except Exception as exc:
-                logger.warning("router.ollama_chat_failed", error=str(exc), model=model)
+                logger.warning("router.ollama_chat_failed error=%s model=%s", str(exc), model)
 
         # Fall back to cloud
         cloud_provider = self.settings.cloud.default_provider or "openai"
@@ -100,7 +100,7 @@ class LLMRouter:
                 yield chunk
             return
         except Exception as exc:
-            logger.warning("router.stream_ollama_failed", error=str(exc), model=model)
+            logger.warning("router.stream_ollama_failed error=%s model=%s", str(exc), model)
 
         cloud_provider = self.settings.cloud.default_provider or "openai"
         p = self._cloud(cloud_provider)
@@ -118,7 +118,7 @@ class LLMRouter:
         try:
             return await self.ollama.embeddings(model, text)
         except Exception as exc:
-            logger.warning("router.embeddings_failed", error=str(exc))
+            logger.warning("router.embeddings_failed error=%s", str(exc))
             return []
 
 

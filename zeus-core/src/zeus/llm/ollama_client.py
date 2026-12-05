@@ -18,7 +18,7 @@ class OllamaClient:
         self.timeout = timeout
         self._client: httpx.AsyncClient | None = None
 
-    async def _client(self) -> httpx.AsyncClient:
+    async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
@@ -34,22 +34,22 @@ class OllamaClient:
     )
     async def health_check(self) -> bool:
         try:
-            client = await self._client()
+            client = await self._get_client()
             resp = await client.get(f"{self.host}/api/tags")
             return resp.status_code == 200
         except Exception as exc:
-            logger.warning("ollama.health_check_failed", error=str(exc))
+            logger.warning("ollama.health_check_failed: %s", str(exc))
             return False
 
     async def list_models(self) -> list[dict[str, Any]]:
-        client = await self._client()
+        client = await self._get_client()
         resp = await client.get(f"{self.host}/api/tags")
         resp.raise_for_status()
         data = resp.json()
         return data.get("models", [])
 
     async def pull_model(self, model: str) -> AsyncIterator[dict[str, Any]]:
-        client = await self._client()
+        client = await self._get_client()
         async with client.stream(
             "POST",
             f"{self.host}/api/pull",
@@ -73,7 +73,7 @@ class OllamaClient:
             "stream": stream,
             **kwargs,
         }
-        client = await self._client()
+        client = await self._get_client()
         if stream:
             return await self._stream_chat(client, payload)
         resp = await client.post(f"{self.host}/api/chat", json=payload)
@@ -100,7 +100,7 @@ class OllamaClient:
                     break
 
     async def embeddings(self, model: str, prompt: str) -> list[float]:
-        client = await self._client()
+        client = await self._get_client()
         resp = await client.post(
             f"{self.host}/api/embeddings", json={"model": model, "prompt": prompt}
         )

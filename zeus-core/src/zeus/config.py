@@ -19,7 +19,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 class OllamaSettings(BaseSettings):
     host: str = Field("http://localhost:11434", description="Ollama API base URL")
-    model: str = Field("llama3.1:8b", description="Default Ollama model")
+    model: str = Field("phi3:latest", description="Default Ollama model")
     request_timeout: float = Field(60.0, description="Request timeout in seconds")
     embed_model: str = Field("nomic-embed-text", description="Embedding model")
 

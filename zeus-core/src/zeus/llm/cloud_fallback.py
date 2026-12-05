@@ -62,7 +62,7 @@ class OpenAIProvider(CloudProvider):
             resp = await client.get(f"{self.base_url}/models")
             return resp.status_code == 200
         except Exception as exc:
-            logger.warning("openai.health_check_failed", error=str(exc))
+            logger.warning("openai.health_check_failed: %s", str(exc))
             return False
 
 
@@ -130,7 +130,7 @@ class AnthropicProvider(CloudProvider):
             )
             return resp.status_code in (200, 400)  # 400 means auth works but invalid msg
         except Exception as exc:
-            logger.warning("anthropic.health_check_failed", error=str(exc))
+            logger.warning("anthropic.health_check_failed: %s", str(exc))
             return False
 
 
@@ -175,7 +175,7 @@ class GoogleProvider(CloudProvider):
             resp = await client.get(f"{self.base_url}/models?key={self.api_key}")
             return resp.status_code == 200
         except Exception as exc:
-            logger.warning("google.health_check_failed", error=str(exc))
+            logger.warning("google.health_check_failed: %s", str(exc))
             return False
 
 
