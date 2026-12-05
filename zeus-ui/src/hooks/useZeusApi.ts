@@ -1,4 +1,5 @@
 import { apiRequest } from "../services/api";
+import { invoke } from "@tauri-apps/api/core";
 
 export function useZeusApi() {
   async function sendMessage(message: string, conversationId?: number) {
@@ -70,13 +71,33 @@ export function useZeusApi() {
   }
 
   async function setClipboard(text: string) {
-    return apiRequest("/context/clipboard", { method: "POST", body: JSON.stringify({ text }) });
+    return apiRequest("/context/clipboard", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
   }
 
   async function getClipboardHistory(limit?: number) {
     const qs = new URLSearchParams();
     if (limit !== undefined) qs.set("limit", String(limit));
     return apiRequest(`/context/clipboard/history?${qs.toString()}`);
+  }
+
+  // Tauri sidecar commands
+  async function sidecarStatus() {
+    return invoke("sidecar_status");
+  }
+
+  async function sidecarSpawn() {
+    return invoke("sidecar_spawn");
+  }
+
+  async function sidecarStop() {
+    return invoke("sidecar_stop");
+  }
+
+  async function backendHealth() {
+    return invoke("backend_health");
   }
 
   return {
@@ -95,5 +116,9 @@ export function useZeusApi() {
     getClipboard,
     setClipboard,
     getClipboardHistory,
+    sidecarStatus,
+    sidecarSpawn,
+    sidecarStop,
+    backendHealth,
   };
 }

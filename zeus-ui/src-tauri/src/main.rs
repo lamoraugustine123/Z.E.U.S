@@ -2,23 +2,30 @@
 
 use tauri::Manager;
 
+mod api_proxy;
+mod permissions;
 mod python_sidecar;
 mod tray;
 mod window;
-mod permissions;
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_process::init())
+        .manage(python_sidecar::SidecarState::new())
         .setup(|app| {
             let app_handle = app.handle();
-            python_sidecar::spawn_python_sidecar(app_handle)?;
+            let state: tauri::State<'_, python_sidecar::SidecarState> = app.state();
+            state.spawn(&app_handle)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             tray::toggle_tray,
             window::focus_window,
             permissions::request_permission,
+            python_sidecar::sidecar_spawn,
+            python_sidecar::sidecar_stop,
+            python_sidecar::sidecar_status,
+            api_proxy::api_proxy,
+            api_proxy::backend_health,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from zeus.context.provider import get_context_provider
+from zeus.config import get_settings
 from zeus.database import get_database
 from zeus.llm.router import get_router
 from zeus.plugins.registry import registry
@@ -35,6 +36,7 @@ async def chat(
     conversation_id: int | None = None,
     model: str | None = None,
 ) -> dict[str, Any]:
+    settings = get_settings()
     db = get_database()
     cid = conversation_id or db.create_conversation()
     db.add_message(cid, "user", message)
@@ -46,16 +48,17 @@ async def chat(
 
     content = _extract_content(result.get("message", {}))
     tool_calls = result.get("tool_calls_executed", [])
+    resolved_model = model or settings.ollama.model
     db.add_message(
         cid,
         "assistant",
         content,
-        metadata={"model": model, "tool_calls": tool_calls},
+        metadata={"model": resolved_model, "tool_calls": tool_calls},
     )
     return {
         "conversation_id": cid,
         "message": content,
-        "model": model,
+        "model": resolved_model,
         "tool_calls": tool_calls,
     }
 
@@ -85,10 +88,17 @@ def _extract_content(reply: Any) -> str:
     if isinstance(reply, str):
         return reply
     if isinstance(reply, dict):
-        # Ollama chat response
-        message = reply.get("message", {})
+        # Ollama chat response wraps message in "message" key
+        message = reply.get("message")
+        if message is None:
+            # reply is already the message dict
+            message = reply
         if isinstance(message, dict):
-            return message.get("content", "")
+            content = message.get("content", "")
+            if content:
+                return content
+            # qwen3 models put response in thinking field
+            return message.get("thinking", "")
         return str(reply)
     return str(reply)
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 from typing import Any, AsyncIterator
 
 from zeus.config import get_settings
@@ -113,6 +115,12 @@ class LLMRouter:
             tool_calls = message.get("tool_calls", [])
 
             if not tool_calls:
+                # Fallback: parse tool calls from text content/thinking
+                text = message.get("content", "") or message.get("thinking", "")
+                if text:
+                    tool_calls = self._parse_tool_calls_from_text(text)
+
+            if not tool_calls:
                 # No tool calls - return the final response
                 return {
                     "message": message,
@@ -191,6 +199,24 @@ class LLMRouter:
             "raw": final,
             "tool_calls_executed": all_results,
         }
+
+    def _parse_tool_calls_from_text(self, text: str) -> list[dict[str, Any]]:
+        """Parse tool calls from model text output when structured calls are absent."""
+        tool_calls: list[dict[str, Any]] = []
+        pattern = r'\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"arguments"\s*:\s*(\{.*?\})\s*\}'
+        for match in re.finditer(pattern, text, re.DOTALL):
+            name = match.group(1)
+            try:
+                args = json.loads(match.group(2))
+            except json.JSONDecodeError:
+                args = {}
+            tool_calls.append(
+                {
+                    "id": f"call_{len(tool_calls)}",
+                    "function": {"name": name, "arguments": args},
+                }
+            )
+        return tool_calls
 
     async def chat_stream(
         self,
