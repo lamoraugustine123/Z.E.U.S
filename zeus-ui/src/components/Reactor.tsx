@@ -5,6 +5,7 @@ type ReactorState = "idle" | "thinking" | "speaking";
 interface ReactorProps {
   state: ReactorState;
   audioLevel?: number;
+  compact?: boolean;
 }
 
 const STATE_COLORS = {
@@ -19,7 +20,7 @@ const STATE_LABELS = {
   speaking: "SPEAKING",
 };
 
-export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
+export default function Reactor({ state, audioLevel = 0, compact = false }: ReactorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationRef = useRef<number>();
   const timeRef = useRef(0);
@@ -47,7 +48,7 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
     }
 
     function initParticles(width: number, height: number) {
-      const count = 60;
+      const count = compact ? 20 : 60;
       particlesRef.current = [];
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count;
@@ -58,7 +59,7 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
           angle,
           radius,
           speed: 0.002 + Math.random() * 0.003,
-          size: 2 + Math.random() * 3,
+          size: compact ? 1.5 : 2 + Math.random() * 3,
         });
       }
     }
@@ -114,7 +115,7 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
           ctx.beginPath();
           ctx.arc(0, 0, waveRadius, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.3 - i * 0.08})`;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = compact ? 1.5 : 2;
           ctx.stroke();
         }
       }
@@ -126,9 +127,9 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
       glowGradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 1)`);
       glowGradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.6)`);
       ctx.strokeStyle = glowGradient;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = compact ? 2 : 3;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 20 + speakIntensity * 30;
+      ctx.shadowBlur = compact ? 12 + speakIntensity * 20 : 20 + speakIntensity * 30;
       ctx.stroke();
       ctx.restore();
 
@@ -148,7 +149,7 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
         ctx.arc(p.x - centerX, p.y - centerY, p.size, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${particleAlpha})`;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = compact ? 6 : 10;
         ctx.fill();
       });
       ctx.restore();
@@ -162,7 +163,7 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
         coreGradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.3)`);
         ctx.fillStyle = coreGradient;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 30;
+        ctx.shadowBlur = compact ? 18 : 30;
         ctx.fill();
       }
 
@@ -177,7 +178,13 @@ export default function Reactor({ state, audioLevel = 0 }: ReactorProps) {
       window.removeEventListener("resize", resize);
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
     };
-  }, [state, audioLevel]);
+  }, [state, audioLevel, compact]);
+
+  if (compact) {
+    return (
+      <canvas ref={canvasRef} className="reactor-canvas" aria-label={`Reactor: ${STATE_LABELS[state]}`} />
+    );
+  }
 
   return (
     <div className="reactor">
