@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter
@@ -12,10 +13,13 @@ from zeus.context.provider import get_context_provider
 from zeus.config import get_settings, get_system_prompt, MOODS
 from zeus.database import get_database
 from zeus.llm.router import get_router
+from zeus.llm.ollama_client import OllamaClient
 from zeus.plugins.registry import registry
 from zeus.utils.security import CAPABILITIES, CAPABILITY_DESCRIPTIONS, get_permission_manager
 
 router = APIRouter(prefix="/api/v1")
+
+logger = logging.getLogger("zeus.api.routes")
 
 
 class ChatRequest:
@@ -241,3 +245,19 @@ async def context_clipboard_write(text: str) -> dict[str, str]:
 @router.get("/context/clipboard/history", tags=["context"])
 async def context_clipboard_history(limit: int = 20) -> dict[str, Any]:
     return {"history": get_context_provider().get_clipboard_history(limit=limit)}
+
+
+# ---------- Models ----------
+
+@router.get("/models", tags=["models"])
+async def list_models() -> list[dict[str, Any]]:
+    """List available Ollama models with metadata."""
+    client = OllamaClient()
+    try:
+        models = await client.list_models()
+        return models
+    except Exception as exc:
+        logger.warning("Failed to list models: %s", str(exc))
+        return []
+    finally:
+        await client.aclose()

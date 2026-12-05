@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import ChatInterface from "./components/ChatInterface";
+import Dashboard from "./components/Dashboard";
 import SettingsPanel from "./components/SettingsPanel";
 import SystemTray from "./components/SystemTray";
 import PermissionDialog from "./components/PermissionDialog";
@@ -8,6 +9,7 @@ import { useZeusApi } from "./hooks/useZeusApi";
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [view, setView] = useState<"chat" | "dashboard">("chat");
   const api = useZeusApi();
 
   useEffect(() => {
@@ -33,12 +35,15 @@ export default function App() {
       <header className="app-header">
         <h1>ZEUS</h1>
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <button onClick={() => setView("chat")} className={view === "chat" ? "active" : ""}>Chat</button>
+          <button onClick={() => setView("dashboard")} className={view === "dashboard" ? "active" : ""}>Dashboard</button>
           <button onClick={() => setPermissionsOpen(true)}>Permissions</button>
           <button onClick={() => setSettingsOpen(!settingsOpen)}>Settings</button>
         </div>
       </header>
       <main className="app-body">
-        <ChatInterface />
+        {view === "chat" && <ChatInterface />}
+        {view === "dashboard" && <Dashboard />}
         {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       </main>
       <PermissionDialog

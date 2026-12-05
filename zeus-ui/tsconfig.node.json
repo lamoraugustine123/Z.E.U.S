@@ -3,7 +3,7 @@
     "lib": ["ES2022"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "noEmit": true,
+    "composite": true,
     "strict": true,
     "types": ["node"]
   },

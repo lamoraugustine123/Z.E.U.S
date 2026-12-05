@@ -92,6 +92,11 @@ export function useZeusApi() {
     return apiRequest(`/context/clipboard/history?${qs.toString()}`);
   }
 
+  // Models
+  async function listModels() {
+    return apiRequest("/models");
+  }
+
   // Tauri sidecar commands
   async function sidecarStatus() {
     return invoke("sidecar_status");
@@ -127,6 +132,7 @@ export function useZeusApi() {
     getClipboard,
     setClipboard,
     getClipboardHistory,
+    listModels,
     sidecarStatus,
     sidecarSpawn,
     sidecarStop,

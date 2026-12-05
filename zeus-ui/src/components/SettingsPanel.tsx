@@ -9,7 +9,6 @@ export default function SettingsPanel({
   const api = useZeusApi();
   const [mood, setMoodState] = useState<string>("normal");
   const [moods, setMoods] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
