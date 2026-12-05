@@ -8,6 +8,7 @@ from typing import Any, AsyncIterator
 from zeus.config import get_settings
 from zeus.llm.cloud_fallback import CloudProvider, get_provider
 from zeus.llm.ollama_client import OllamaClient
+from zeus.plugins.registry import registry
 
 logger = logging.getLogger("zeus.llm.router")
 
@@ -87,6 +88,109 @@ class LLMRouter:
             )
         cloud_model = model if model != self.settings.ollama.model else self.settings.cloud.default_model
         return await p.chat(cloud_model, messages, stream=stream, **kwargs)
+
+    async def chat_with_tools(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        max_tool_steps: int = 5,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Chat with tool calling support. Executes tool calls and feeds results back."""
+        model = model or self.settings.ollama.model
+        tools = registry.to_openai_schemas()
+
+        # Build the conversation with tool results
+        conversation = list(messages)
+        all_results: list[dict[str, Any]] = []
+
+        for step in range(max_tool_steps):
+            reply = await self.ollama.chat(
+                model, conversation, stream=False, tools=tools
+            )
+
+            message = reply.get("message", {})
+            tool_calls = message.get("tool_calls", [])
+
+            if not tool_calls:
+                # No tool calls - return the final response
+                return {
+                    "message": message,
+                    "raw": reply,
+                    "tool_calls_executed": all_results,
+                }
+
+            # Add assistant message with tool calls to conversation
+            conversation.append(message)
+
+            # Execute each tool call
+            for tc in tool_calls:
+                func = tc.get("function", {})
+                name = func.get("name", "")
+                args = func.get("arguments", {})
+
+                if isinstance(args, str):
+                    import json
+
+                    try:
+                        args = json.loads(args)
+                    except json.JSONDecodeError:
+                        args = {}
+
+                tool_obj = registry.get(name)
+                if not tool_obj:
+                    result = {"error": f"Unknown tool: {name}"}
+                elif tool_obj.capability:
+                    from zeus.utils.security import get_permission_manager
+
+                    pm = get_permission_manager()
+                    if not pm.check(tool_obj.capability):
+                        if pm.needs_prompt(tool_obj.capability):
+                            result = {
+                                "error": f"Permission required: {tool_obj.capability}",
+                                "needs_prompt": True,
+                                "capability": tool_obj.capability,
+                            }
+                        else:
+                            result = {
+                                "error": f"Permission denied: {tool_obj.capability}"
+                            }
+                    else:
+                        try:
+                            result = await tool_obj.handler(**args)
+                        except Exception as exc:
+                            result = {"error": str(exc)}
+                else:
+                    try:
+                        result = await tool_obj.handler(**args)
+                    except Exception as exc:
+                        result = {"error": str(exc)}
+
+                all_results.append(
+                    {
+                        "tool_call_id": tc.get("id", ""),
+                        "name": name,
+                        "result": result,
+                    }
+                )
+
+                # Feed tool result back as a message
+                conversation.append(
+                    {
+                        "role": "tool",
+                        "content": str(result),
+                    }
+                )
+
+        # After max steps, get final response
+        final = await self.ollama.chat(
+            model, conversation, stream=False, tools=tools
+        )
+        return {
+            "message": final.get("message", {}),
+            "raw": final,
+            "tool_calls_executed": all_results,
+        }
 
     async def chat_stream(
         self,

@@ -65,14 +65,17 @@ class OllamaClient:
         model: str,
         messages: list[dict[str, str]],
         stream: bool = False,
+        tools: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ) -> Any:
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": stream,
             **kwargs,
         }
+        if tools:
+            payload["tools"] = tools
         client = await self._get_client()
         if stream:
             return await self._stream_chat(client, payload)

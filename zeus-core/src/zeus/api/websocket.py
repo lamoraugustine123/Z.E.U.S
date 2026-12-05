@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -26,9 +27,6 @@ def _extract_content(reply: Any) -> str:
     return str(reply)
 
 
-from typing import Any  # noqa: E402
-
-
 @router.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
@@ -47,17 +45,24 @@ async def websocket_endpoint(ws: WebSocket):
                 message = payload.get("message", "")
                 cid = payload.get("conversation_id") or db.create_conversation()
                 db.add_message(cid, "user", message)
-                reply = await router_llm.chat(
+                result = await router_llm.chat_with_tools(
                     [{"role": "user", "content": message}], stream=False
                 )
-                content = _extract_content(reply)
-                db.add_message(cid, "assistant", content)
+                content = _extract_content(result.get("message", {}))
+                tool_calls = result.get("tool_calls_executed", [])
+                db.add_message(
+                    cid,
+                    "assistant",
+                    content,
+                    metadata={"tool_calls": tool_calls},
+                )
                 await ws.send_text(
                     json.dumps(
                         {
                             "type": "chat",
                             "conversation_id": cid,
                             "message": content,
+                            "tool_calls": tool_calls,
                         }
                     )
                 )

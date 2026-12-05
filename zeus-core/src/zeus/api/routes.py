@@ -39,13 +39,24 @@ async def chat(
     db.add_message(cid, "user", message)
 
     router_llm = get_router()
-    reply = await router_llm.chat(
+    result = await router_llm.chat_with_tools(
         [{"role": "user", "content": message}], model=model, stream=False
     )
 
-    content = _extract_content(reply)
-    db.add_message(cid, "assistant", content, metadata={"model": model})
-    return {"conversation_id": cid, "message": content, "model": model}
+    content = _extract_content(result.get("message", {}))
+    tool_calls = result.get("tool_calls_executed", [])
+    db.add_message(
+        cid,
+        "assistant",
+        content,
+        metadata={"model": model, "tool_calls": tool_calls},
+    )
+    return {
+        "conversation_id": cid,
+        "message": content,
+        "model": model,
+        "tool_calls": tool_calls,
+    }
 
 
 @router.get("/conversations", tags=["chat"])

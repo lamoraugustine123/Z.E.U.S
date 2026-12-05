@@ -7,8 +7,8 @@ log_level: INFO
 
 ollama:
   host: http://localhost:11434
-  model: llama3.1:8b
-  request_timeout: 60.0
+  model: qwen3:1.7b
+  request_timeout: 300.0
   embed_model: nomic-embed-text
 
 cloud:
