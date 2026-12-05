@@ -169,10 +169,9 @@ export default function App() {
           </nav>
         </div>
         <div className="header-center">
-          <div className="reactor-mini" aria-label="Reactor status">
-            <Reactor state={reactorState} audioLevel={audioLevel} compact />
-            <span className="reactor-label">{reactorState.toUpperCase()}</span>
-          </div>
+          <span className="header-status" style={{ color: getStateColor(reactorState) }}>
+            {reactorState.toUpperCase()}
+          </span>
         </div>
         <div className="header-right">
           <button className="icon-btn" onClick={() => togglePanel("neural")} aria-label="Neural Core">
@@ -287,7 +286,7 @@ export default function App() {
                       )}
                     </div>
                   </div>
-                ))}
+                )                )}
                 {loading && (
                   <div className="message assistant loading">
                     <div className="message-avatar">
@@ -306,6 +305,11 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            <div className="reactor-center" role="status" aria-live="polite">
+              <Reactor state={reactorState} audioLevel={audioLevel} />
+            </div>
+
             <form className="input-form" onSubmit={(e) => { e.preventDefault(); }}>
               <div className="input-wrapper">
                 <input
@@ -372,4 +376,15 @@ export default function App() {
       <SystemTray />
     </div>
   );
+}
+
+function getStateColor(state: ReactorState): string {
+  switch (state) {
+    case "idle":
+      return "#00ffff";
+    case "thinking":
+      return "#ffd700";
+    case "speaking":
+      return "#ff4444";
+  }
 }

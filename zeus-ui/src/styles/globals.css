@@ -1059,6 +1059,75 @@ code {
   50% { opacity: 0.6; transform: scale(0.8); }
 }
 
+/* ===== CENTRAL REACTOR ===== */
+.reactor-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  margin: 8px 0;
+  animation: reactorCenterIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes reactorCenterIn {
+  from { opacity: 0; transform: scale(0.9) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.reactor-center .reactor {
+  width: 180px;
+  height: 180px;
+  max-width: 40vw;
+  max-height: 40vh;
+}
+
+.reactor-center .reactor-canvas {
+  border-radius: 50%;
+  filter: drop-shadow(0 0 40px currentColor);
+}
+
+.reactor-center .reactor-state {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  margin-top: 16px;
+  pointer-events: auto;
+}
+
+.reactor-center .state-label {
+  font-size: 0.7rem;
+  color: inherit;
+  text-shadow: 0 0 16px currentColor;
+}
+
+.reactor-center .state-indicator {
+  width: 10px;
+  height: 10px;
+  box-shadow: 0 0 16px currentColor;
+}
+
+/* Header status */
+.header-status {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px currentColor;
+  padding: 4px 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-lg);
+  opacity: 0.9;
+  animation: statusPulse 2s ease-in-out infinite;
+}
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.6; }
+}
+
 /* ===== GALAXY ===== */
 .galaxy {
   flex: 1;
