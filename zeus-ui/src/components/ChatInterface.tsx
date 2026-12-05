@@ -5,25 +5,17 @@ import { useChatStore } from "../stores/chatStore";
 import { useZeusApi } from "../hooks/useZeusApi";
 
 export default function ChatInterface() {
-  const { conversationId, setConversationId, messages, setMessages, loading, setLoading } =
+  const { conversationId, setConversationId, messages, setMessages, loading, setLoading, addMessage } =
     useChatStore();
-  const { sendMessage, getMessages, createConversation, listConversations } =
-    useZeusApi();
+  const { sendMessage, createConversation } = useZeusApi();
   const [newTitle, setNewTitle] = useState("");
 
   useEffect(() => {
     async function init() {
       try {
-        const convos = await listConversations();
-        if (convos.length > 0) {
-          const cid = convos[0].conversation_id || convos[0].id;
-          setConversationId(cid);
-          const msgs = await getMessages(cid);
-          setMessages(msgs);
-        } else {
-          const created = await createConversation("New Conversation");
-          setConversationId(created.conversation_id);
-        }
+        const created = await createConversation("New Conversation");
+        setConversationId(created.conversation_id);
+        setMessages([]);
       } catch (err) {
         console.error("Failed to init chat", err);
       }
@@ -35,8 +27,16 @@ export default function ChatInterface() {
     if (!conversationId) return;
     setLoading(true);
     try {
-      const res = await sendMessage(text, conversationId);
-      // messages updated via WebSocket or refresh
+      const res: any = await sendMessage(text, conversationId);
+      const now = new Date().toISOString();
+      addMessage({ id: Date.now(), role: "user", content: text, timestamp: now });
+      addMessage({
+        id: Date.now() + 1,
+        role: "assistant",
+        content: res.message || "",
+        timestamp: now,
+        metadata: { model: res.model, tool_calls: res.tool_calls },
+      });
     } catch (err) {
       console.error("Send failed", err);
     } finally {

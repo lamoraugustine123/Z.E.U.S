@@ -7,7 +7,7 @@ import logging
 import re
 from typing import Any, AsyncIterator
 
-from zeus.config import get_settings
+from zeus.config import get_settings, get_system_prompt
 from zeus.llm.cloud_fallback import CloudProvider, get_provider
 from zeus.llm.ollama_client import OllamaClient
 from zeus.plugins.registry import registry
@@ -96,14 +96,17 @@ class LLMRouter:
         messages: list[dict[str, str]],
         model: str | None = None,
         max_tool_steps: int = 5,
+        mood: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Chat with tool calling support. Executes tool calls and feeds results back."""
         model = model or self.settings.ollama.model
+        mood = mood or self.settings.mood.mood
+        system_prompt = get_system_prompt(mood)
         tools = registry.to_openai_schemas()
 
-        # Build the conversation with tool results
-        conversation = list(messages)
+        # Build the conversation with tool results, prepending system prompt
+        conversation = [{"role": "system", "content": system_prompt}] + list(messages)
         all_results: list[dict[str, Any]] = []
 
         for step in range(max_tool_steps):

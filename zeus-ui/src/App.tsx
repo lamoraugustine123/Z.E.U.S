@@ -32,7 +32,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>ZEUS</h1>
-        <div style={{ display: "flex", gap: 0.5rem, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
           <button onClick={() => setPermissionsOpen(true)}>Permissions</button>
           <button onClick={() => setSettingsOpen(!settingsOpen)}>Settings</button>
         </div>

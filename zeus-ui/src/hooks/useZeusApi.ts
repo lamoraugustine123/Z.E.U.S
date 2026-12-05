@@ -40,6 +40,15 @@ export function useZeusApi() {
     return apiRequest(`/permissions/${capability}/check`);
   }
 
+  // Mood
+  async function getMood() {
+    return apiRequest("/mood");
+  }
+
+  async function setMood(mood: string) {
+    return apiRequest("/mood", { method: "POST", body: JSON.stringify({ mood }) });
+  }
+
   // Automation
   async function executeAutomation(tool: string, params: Record<string, any> = {}) {
     const qs = new URLSearchParams();
@@ -109,6 +118,8 @@ export function useZeusApi() {
     grantPermission,
     denyPermission,
     checkPermission,
+    getMood,
+    setMood,
     executeAutomation,
     captureContext,
     captureScreen,

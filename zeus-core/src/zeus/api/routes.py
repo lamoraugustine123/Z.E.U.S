@@ -6,8 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from pydantic import BaseModel
+
 from zeus.context.provider import get_context_provider
-from zeus.config import get_settings
+from zeus.config import get_settings, get_system_prompt, MOODS
 from zeus.database import get_database
 from zeus.llm.router import get_router
 from zeus.plugins.registry import registry
@@ -43,7 +45,7 @@ async def chat(
 
     router_llm = get_router()
     result = await router_llm.chat_with_tools(
-        [{"role": "user", "content": message}], model=model, stream=False
+        [{"role": "user", "content": message}], model=model, stream=False, mood=settings.mood.mood
     )
 
     content = _extract_content(result.get("message", {}))
@@ -150,6 +152,35 @@ async def check_permission(capability: str) -> dict[str, Any]:
         "granted": pm.check(capability),
         "needs_prompt": pm.needs_prompt(capability),
         "high_risk": pm.is_high_risk(capability),
+    }
+
+
+class MoodRequest(BaseModel):
+    mood: str
+
+
+# ---------- Mood / system prompt ----------
+
+@router.get("/mood", tags=["mood"])
+async def get_mood() -> dict[str, Any]:
+    settings = get_settings()
+    return {
+        "mood": settings.mood.mood,
+        "moods": MOODS,
+        "system_prompt": get_system_prompt(settings.mood.mood),
+    }
+
+
+@router.post("/mood", tags=["mood"])
+async def set_mood(req: MoodRequest) -> dict[str, Any]:
+    settings = get_settings()
+    if req.mood not in MOODS:
+        return {"error": f"Unknown mood: {req.mood}. Available: {MOODS}"}
+    settings.mood.mood = req.mood
+    return {
+        "status": "ok",
+        "mood": settings.mood.mood,
+        "system_prompt": get_system_prompt(settings.mood.mood),
     }
 
 

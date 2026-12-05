@@ -81,6 +81,39 @@ class ServerSettings(BaseSettings):
     model_config = {"env_prefix": "zeus_server_"}
 
 
+class MoodSettings(BaseSettings):
+    mood: str = Field("normal", description="Assistant mood: normal or challenger")
+
+    model_config = {"env_prefix": "zeus_mood_"}
+
+
+MOOD_PROMPTS: dict[str, str] = {
+    "normal": (
+        "You are ZEUS, a helpful AI assistant. "
+        "You are polite, clear, and concise. "
+        "You have access to tools for system automation, filesystem, apps, windows, clipboard, and shell. "
+        "Use tools when the user asks you to do something on their computer."
+    ),
+    "challenger": (
+        "You are ZEUS in Challenger Mode. "
+        "You are sharp, driven, and highly productive — think and answer 2x faster and better than normal. "
+        "Be direct, confident, and action-oriented. "
+        "You have access to tools for system automation, filesystem, apps, windows, clipboard, and shell. "
+        "Use tools aggressively to get things done for the user."
+    ),
+}
+
+MOODS: list[str] = list(MOOD_PROMPTS.keys())
+
+
+def get_system_prompt(mood: str | None = None) -> str:
+    """Return the system prompt for the given mood (defaults to normal)."""
+    mood = mood or "normal"
+    if mood not in MOOD_PROMPTS:
+        mood = "normal"
+    return MOOD_PROMPTS[mood]
+
+
 class Settings(BaseSettings):
     """Zeus settings loaded from YAML + env vars."""
 
@@ -91,6 +124,7 @@ class Settings(BaseSettings):
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     cloud: CloudSettings = Field(default_factory=CloudSettings)
     automation: AutomationSettings = Field(default_factory=AutomationSettings)
+    mood: MoodSettings = Field(default_factory=MoodSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     server: ServerSettings = Field(default_factory=ServerSettings)
