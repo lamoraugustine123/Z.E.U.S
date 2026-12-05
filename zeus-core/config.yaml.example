@@ -29,7 +29,12 @@ automation:
 voice:
   stt_provider: faster-whisper
   stt_model: base
-  tts_provider: piper
+  tts_provider: kokoro
+  kokoro_model_path: null
+  kokoro_voices_path: null
+  kokoro_voice: af_bella
+  kokoro_speed: 1.0
+  kokoro_lang: en-us
   wake_word_enabled: false
 
 database:

@@ -54,7 +54,12 @@ class AutomationSettings(BaseSettings):
 class VoiceSettings(BaseSettings):
     stt_provider: str = Field("faster-whisper", description="STT provider")
     stt_model: str = Field("base", description="Whisper model size")
-    tts_provider: str = Field("piper", description="TTS provider")
+    tts_provider: str = Field("kokoro", description="TTS provider: kokoro, piper, elevenlabs")
+    kokoro_model_path: str | None = Field(None, description="Path to Kokoro ONNX model file")
+    kokoro_voices_path: str | None = Field(None, description="Path to Kokoro voices bundle")
+    kokoro_voice: str = Field("af_bella", description="Default Kokoro voice")
+    kokoro_speed: float = Field(1.0, description="Kokoro speech speed")
+    kokoro_lang: str = Field("en-us", description="Kokoro language code")
     wake_word_enabled: bool = Field(False, description="Always-listening wake word")
 
     model_config = {"env_prefix": "zeus_voice_"}
