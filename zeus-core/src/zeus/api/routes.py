@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from zeus.context.provider import get_context_provider
 from zeus.database import get_database
 from zeus.llm.router import get_router
 from zeus.plugins.registry import registry
@@ -166,3 +167,36 @@ async def execute_automation(tool: str, params: dict[str, Any] = {}) -> dict[str
         return {"error": str(exc), "needs_prompt": True}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+# ---------- Context capture ----------
+
+@router.get("/context/all", tags=["context"])
+async def context_all() -> dict[str, Any]:
+    return get_context_provider().capture_all()
+
+
+@router.get("/context/screen", tags=["context"])
+async def context_screen(monitor: int = 0) -> dict[str, Any]:
+    return get_context_provider().get_screen()
+
+
+@router.get("/context/window", tags=["context"])
+async def context_window() -> dict[str, Any]:
+    return get_context_provider().get_active_window() or {"status": "none"}
+
+
+@router.get("/context/clipboard", tags=["context"])
+async def context_clipboard() -> dict[str, Any]:
+    return {"content": get_context_provider().get_clipboard()}
+
+
+@router.post("/context/clipboard", tags=["context"])
+async def context_clipboard_write(text: str) -> dict[str, str]:
+    get_context_provider().set_clipboard(text)
+    return {"status": "ok"}
+
+
+@router.get("/context/clipboard/history", tags=["context"])
+async def context_clipboard_history(limit: int = 20) -> dict[str, Any]:
+    return {"history": get_context_provider().get_clipboard_history(limit=limit)}

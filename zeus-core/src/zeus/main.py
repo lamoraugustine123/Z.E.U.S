@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from zeus.api.routes import router as routes_router
 from zeus.api.websocket import router as websocket_router
 from zeus.automation.plugin import AutomationPlugin
+from zeus.context.plugin import ContextPlugin
 from zeus.config import get_settings
 from zeus.database import get_database
 from zeus.plugins.manager import PluginManager
@@ -43,6 +44,12 @@ async def lifespan(app: FastAPI):
     automation = AutomationPlugin()
     _plugin_manager.register(automation, enabled=True)
     registry.register_many(automation.get_tools())
+
+    # Register context plugin + its tools
+    context = ContextPlugin()
+    _plugin_manager.register(context, enabled=True)
+    registry.register_many(context.get_tools())
+
     logger.info("zeus.plugins.registered", tools=len(registry.list()))
 
     yield

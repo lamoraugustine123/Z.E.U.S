@@ -50,6 +50,35 @@ export function useZeusApi() {
     });
   }
 
+  // Context
+  async function captureContext() {
+    return apiRequest("/context/all");
+  }
+
+  async function captureScreen(monitor?: number) {
+    const qs = new URLSearchParams();
+    if (monitor !== undefined) qs.set("monitor", String(monitor));
+    return apiRequest(`/context/screen?${qs.toString()}`);
+  }
+
+  async function getActiveWindow() {
+    return apiRequest("/context/window");
+  }
+
+  async function getClipboard() {
+    return apiRequest("/context/clipboard");
+  }
+
+  async function setClipboard(text: string) {
+    return apiRequest("/context/clipboard", { method: "POST", body: JSON.stringify({ text }) });
+  }
+
+  async function getClipboardHistory(limit?: number) {
+    const qs = new URLSearchParams();
+    if (limit !== undefined) qs.set("limit", String(limit));
+    return apiRequest(`/context/clipboard/history?${qs.toString()}`);
+  }
+
   return {
     sendMessage,
     listConversations,
@@ -60,5 +89,11 @@ export function useZeusApi() {
     denyPermission,
     checkPermission,
     executeAutomation,
+    captureContext,
+    captureScreen,
+    getActiveWindow,
+    getClipboard,
+    setClipboard,
+    getClipboardHistory,
   };
 }
