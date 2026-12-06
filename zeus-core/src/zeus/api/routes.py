@@ -96,27 +96,36 @@ async def chat(
 
     router_llm = get_router()
     
-    # Auto web search for factual questions
-    messages = [{"role": "user", "content": message}]
+    # Load conversation history
+    history_rows = db.get_messages(cid)
+    history = [
+        {"role": row["role"], "content": row["content"]}
+        for row in history_rows
+    ]
+    
+    # Auto web search for factual questions (add as context)
+    search_context = ""
     used_search = False
-    search_answer = ""
     if _needs_web_search(message):
         search_result = await _auto_web_search(message)
         if "error" not in search_result:
             search_answer = _format_search_answer(search_result)
             if search_answer:
+                search_context = f"\n\n[Web Search Context]:\n{search_answer}"
                 used_search = True
     
-    if used_search:
-        # Return search answer directly for factual questions
-        content = search_answer
-        tool_calls = [{"name": "web.search", "result": search_result}]
-        result = {"message": {"content": content}, "tool_calls_executed": tool_calls}
-    else:
-        # Use simple chat without tools for better performance
-        result = await router_llm.chat(
-            messages, model=model, stream=False, mood=settings.mood.mood
-        )
+    # Build messages with history + search context
+    if search_context:
+        # Append search context to the latest user message
+        if history and history[-1]["role"] == "user":
+            history[-1]["content"] += search_context
+        else:
+            history.append({"role": "user", "content": message + search_context})
+    
+    # Use chat_with_tools for proper tool calling
+    result = await router_llm.chat_with_tools(
+        history, model=model, mood=settings.mood.mood, stream=False
+    )
 
     content = _extract_content(result.get("message", {}))
     tool_calls = result.get("tool_calls_executed", [])
@@ -266,11 +275,16 @@ async def set_mood(req: MoodRequest) -> dict[str, Any]:
 
 # ---------- Automation execution ----------
 
+class AutomationExecuteRequest(BaseModel):
+    tool: str
+    params: dict[str, Any] = {}
+
+
 @router.post("/automation/execute", tags=["automation"])
-async def execute_automation(tool: str, params: dict[str, Any] = {}) -> dict[str, Any]:
-    tool_obj = registry.get(tool)
+async def execute_automation(req: AutomationExecuteRequest) -> dict[str, Any]:
+    tool_obj = registry.get(req.tool)
     if not tool_obj:
-        return {"error": f"Unknown tool: {tool}"}
+        return {"error": f"Unknown tool: {req.tool}"}
     if tool_obj.capability:
         pm = get_permission_manager()
         if not pm.check(tool_obj.capability):
@@ -282,7 +296,7 @@ async def execute_automation(tool: str, params: dict[str, Any] = {}) -> dict[str
                 }
             return {"error": f"Permission denied: {tool_obj.capability}"}
     try:
-        result = await tool_obj.handler(**params)
+        result = await tool_obj.handler(**req.params)
         return result
     except PermissionError as exc:
         return {"error": str(exc), "needs_prompt": True}

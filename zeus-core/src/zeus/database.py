@@ -154,6 +154,31 @@ class Database:
             (conversation_id,),
         )
 
+    def get_recent_messages(self, conversation_id: int, limit: int = 20) -> list[sqlite3.Row]:
+        """Get recent messages for context window management."""
+        return self.fetchall(
+            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?",
+            (conversation_id, limit),
+        )
+
+    def get_message_count(self, conversation_id: int) -> int:
+        """Get total message count for a conversation."""
+        row = self.fetchone(
+            "SELECT COUNT(*) as count FROM messages WHERE conversation_id = ?",
+            (conversation_id,),
+        )
+        return row["count"] if row else 0
+
+    def add_summary(self, conversation_id: int, summary: str, model: str | None = None) -> int:
+        """Add a conversation summary as a system message."""
+        import json
+        metadata = {"type": "summary", "model": model}
+        cur = self.execute(
+            "INSERT INTO messages (conversation_id, role, content, metadata) VALUES (?, ?, ?, ?)",
+            (conversation_id, "system", f"[Conversation Summary]: {summary}", json.dumps(metadata)),
+        )
+        return int(cur.lastrowid)
+
     def log_automation(
         self, action: str, target: str | None = None, result: str | None = None, success: bool = True
     ) -> None:

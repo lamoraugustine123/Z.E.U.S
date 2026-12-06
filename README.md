@@ -8,7 +8,7 @@ Cross-platform desktop AI assistant inspired by J.A.R.V.I.S., starting as a text
 - **Local LLM** via Ollama, with cloud fallback (OpenAI/Anthropic/Google)
 - **Config**: YAML + environment variables (pydantic-settings)
 - **Storage**: SQLite for conversations, messages, settings, plugin configs, automation logs
-- **Automation**: filesystem, apps, windows, clipboard, input, shell (capability-permissioned)
+- **Automation**: filesystem, apps, windowsmj, clipboard, input, shell (capability-permissioned)
 - **Plugins**: function-calling tool registry feeding the LLM
 
 ## Project structure
