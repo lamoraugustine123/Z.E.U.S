@@ -76,7 +76,12 @@ class ServerSettings(BaseSettings):
     host: str = Field("127.0.0.1", description="API bind host")
     port: int = Field(8765, description="API bind port")
     reload: bool = Field(False, description="Auto-reload on code changes")
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_origins: list[str] = Field(default_factory=lambda: [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "tauri://localhost",
+        "https://tauri.localhost",
+    ])
 
     model_config = {"env_prefix": "zeus_server_"}
 
