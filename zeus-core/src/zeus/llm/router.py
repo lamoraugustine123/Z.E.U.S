@@ -97,13 +97,15 @@ class LLMRouter:
         model: str | None = None,
         max_tool_steps: int = 5,
         mood: str | None = None,
+        tools: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Chat with tool calling support. Executes tool calls and feeds results back."""
         model = model or self.settings.ollama.model
         mood = mood or self.settings.mood.mood
         system_prompt = get_system_prompt(mood)
-        tools = registry.to_openai_schemas()
+        if tools is None:
+            tools = registry.to_openai_schemas()
 
         # Build the conversation with tool results, prepending system prompt
         conversation = [{"role": "system", "content": system_prompt}] + list(messages)
@@ -201,6 +203,26 @@ class LLMRouter:
             "message": final.get("message", {}),
             "raw": final,
             "tool_calls_executed": all_results,
+        }
+
+    async def chat(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        mood: str | None = None,
+        stream: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Simple chat without tool calling."""
+        model = model or self.settings.ollama.model
+        mood = mood or self.settings.mood.mood
+        system_prompt = get_system_prompt(mood)
+        conversation = [{"role": "system", "content": system_prompt}] + list(messages)
+        reply = await self.ollama.chat(model, conversation, stream=stream, **kwargs)
+        return {
+            "message": reply.get("message", {}),
+            "raw": reply,
+            "tool_calls_executed": [],
         }
 
     def _parse_tool_calls_from_text(self, text: str) -> list[dict[str, Any]]:

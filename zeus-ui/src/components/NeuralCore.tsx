@@ -118,7 +118,7 @@ export default function NeuralCore({ activeModel }: NeuralCoreProps) {
   }
 
   function getActiveModel() {
-    if (!activeModel) return null;
+    if (!activeModel || models.length === 0) return null;
     return models.find(m => m.name === activeModel) || models[0] || null;
   }
 
@@ -163,7 +163,7 @@ export default function NeuralCore({ activeModel }: NeuralCoreProps) {
       </div>
       
       <div className="model-list">
-        {active ? (
+        {active && active.name ? (
           <div className="model-item active-model">
             <div className="model-info">
               <div className="model-icon">
@@ -184,7 +184,7 @@ export default function NeuralCore({ activeModel }: NeuralCoreProps) {
                 </div>
               </div>
             </div>
-            <div className="model-size">{formatSize(active.size)}</div>
+            <div className="model-size">{active.size ? formatSize(active.size) : '—'}</div>
             <div className="active-indicator" />
           </div>
         ) : (
@@ -199,7 +199,6 @@ export default function NeuralCore({ activeModel }: NeuralCoreProps) {
           </div>
         )}
       </div>
-
       <div className="system-status">
         <div className="system-status-header">
           <h3>SYSTEM STATUS</h3>
@@ -302,11 +301,11 @@ export default function NeuralCore({ activeModel }: NeuralCoreProps) {
             <div className="stat-info">
               <span className="stat-label">GPU</span>
               <span className="stat-value">
-                {systemStats?.gpu ? `${systemStats.gpu.load.toFixed(1)}%` : 'N/A'}
+                {systemStats?.gpu && systemStats.gpu.load !== undefined ? `${systemStats.gpu.load.toFixed(1)}%` : 'N/A'}
               </span>
             </div>
             <div className="stat-detail">
-              {systemStats?.gpu && (
+              {systemStats?.gpu && systemStats.gpu.load !== undefined && (
                 <>
                   <span>{systemStats.gpu.name}</span>
                   <span>{systemStats.gpu.memory_used} / {systemStats.gpu.memory_total} MB</span>

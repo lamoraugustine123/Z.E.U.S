@@ -22,6 +22,53 @@ router = APIRouter(prefix="/api/v1")
 logger = logging.getLogger("zeus.api.routes")
 
 
+def _needs_web_search(message: str) -> bool:
+    """Detect if a question likely needs web search for factual information."""
+    lower = message.lower()
+    # Questions about people, events, facts, current info
+    triggers = [
+        "who is", "who was", "what is", "what was", "when did", "where is", "where was",
+        "how old", "when was", "why did", "what happened", "tell me about",
+        "biography", "born", "died", "passed away", "death",
+        "latest", "recent", "current", "news", "update",
+        "population", "capital", "president", "prime minister",
+        "song", "album", "movie", "book", "artist", "author",
+    ]
+    return any(t in lower for t in triggers)
+
+
+async def _auto_web_search(query: str, max_results: int = 3) -> dict[str, Any]:
+    """Perform web search and return results."""
+    try:
+        from zeus.plugins.web_search import WebSearchPlugin
+        plugin = WebSearchPlugin()
+        tools = plugin.get_tools()
+        search_tool = tools[0]
+        result = await search_tool.handler(query, max_results=max_results)
+        return result
+    except Exception as exc:
+        logger.warning("Auto web search failed: %s", str(exc))
+        return {"error": str(exc)}
+
+
+def _format_search_answer(result: dict[str, Any]) -> str:
+    """Format search results as a direct answer."""
+    results = result.get("results", [])
+    if not results:
+        return ""
+    
+    lines = []
+    for i, r in enumerate(results, 1):
+        title = r.get('title', '')
+        snippet = r.get('snippet', '')
+        if title and snippet:
+            lines.append(f"{title}: {snippet}")
+    
+    if lines:
+        return "\n\n".join(lines)
+    return ""
+
+
 class ChatRequest:
     def __init__(
         self,
@@ -48,9 +95,28 @@ async def chat(
     db.add_message(cid, "user", message)
 
     router_llm = get_router()
-    result = await router_llm.chat_with_tools(
-        [{"role": "user", "content": message}], model=model, stream=False, mood=settings.mood.mood
-    )
+    
+    # Auto web search for factual questions
+    messages = [{"role": "user", "content": message}]
+    used_search = False
+    search_answer = ""
+    if _needs_web_search(message):
+        search_result = await _auto_web_search(message)
+        if "error" not in search_result:
+            search_answer = _format_search_answer(search_result)
+            if search_answer:
+                used_search = True
+    
+    if used_search:
+        # Return search answer directly for factual questions
+        content = search_answer
+        tool_calls = [{"name": "web.search", "result": search_result}]
+        result = {"message": {"content": content}, "tool_calls_executed": tool_calls}
+    else:
+        # Use simple chat without tools for better performance
+        result = await router_llm.chat(
+            messages, model=model, stream=False, mood=settings.mood.mood
+        )
 
     content = _extract_content(result.get("message", {}))
     tool_calls = result.get("tool_calls_executed", [])
@@ -61,11 +127,21 @@ async def chat(
         content,
         metadata={"model": resolved_model, "tool_calls": tool_calls},
     )
+    
+    # Extract token usage from Ollama response
+    raw = result.get("raw", {})
+    token_usage = {
+        "prompt_tokens": raw.get("prompt_eval_count", 0),
+        "completion_tokens": raw.get("eval_count", 0),
+        "total_tokens": raw.get("prompt_eval_count", 0) + raw.get("eval_count", 0),
+    }
+    
     return {
         "conversation_id": cid,
         "message": content,
         "model": resolved_model,
         "tool_calls": tool_calls,
+        "token_usage": token_usage,
     }
 
 

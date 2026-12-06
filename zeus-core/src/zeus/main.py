@@ -17,6 +17,7 @@ from zeus.config import get_settings
 from zeus.database import get_database
 from zeus.plugins.manager import PluginManager
 from zeus.plugins.registry import registry
+from zeus.plugins.web_search import WebSearchPlugin
 from zeus.utils.logging import configure_logging, get_logger
 
 logger = get_logger("zeus.main")
@@ -49,6 +50,11 @@ async def lifespan(app: FastAPI):
     context = ContextPlugin()
     _plugin_manager.register(context, enabled=True)
     registry.register_many(context.get_tools())
+
+    # Register web search plugin + its tools
+    web_search = WebSearchPlugin()
+    _plugin_manager.register(web_search, enabled=True)
+    registry.register_many(web_search.get_tools())
 
     logger.info("zeus.plugins.registered", tools=len(registry.list()))
 

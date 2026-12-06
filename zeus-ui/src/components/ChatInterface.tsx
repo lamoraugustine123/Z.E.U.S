@@ -5,7 +5,7 @@ import { useChatStore } from "../stores/chatStore";
 import { useZeusApi } from "../hooks/useZeusApi";
 
 export default function ChatInterface() {
-  const { conversationId, setConversationId, messages, setMessages, loading, setLoading, addMessage } =
+  const { conversationId, setConversationId, messages, setMessages, loading, setLoading } =
     useChatStore();
   const { sendMessage, createConversation } = useZeusApi();
   const [newTitle, setNewTitle] = useState("");
@@ -29,14 +29,17 @@ export default function ChatInterface() {
     try {
       const res: any = await sendMessage(text, conversationId);
       const now = new Date().toISOString();
-      addMessage({ id: Date.now(), role: "user", content: text, timestamp: now });
-      addMessage({
-        id: Date.now() + 1,
-        role: "assistant",
-        content: res.message || "",
-        timestamp: now,
-        metadata: { model: res.model, tool_calls: res.tool_calls },
-      });
+      // Clear previous messages and add only current Q&A
+      setMessages([
+        { id: Date.now(), role: "user", content: text, timestamp: now },
+        {
+          id: Date.now() + 1,
+          role: "assistant",
+          content: res.message || "",
+          timestamp: now,
+          metadata: { model: res.model, tool_calls: res.tool_calls },
+        },
+      ]);
     } catch (err) {
       console.error("Send failed", err);
     } finally {
