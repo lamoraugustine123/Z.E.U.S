@@ -185,6 +185,7 @@ export default function ChatInputForm({ conversationId, isProcessingQueue, onSen
         )}
         {notice && <div className="attachment-notice" role="alert">{notice}</div>}
         <div className="input-row">
+          <ModelSelector />
           <input
             ref={fileInputRef}
             type="file"
@@ -253,9 +254,6 @@ export default function ChatInputForm({ conversationId, isProcessingQueue, onSen
             </button>
           )}
         </div>
-      </div>
-      <div className="input-form-model">
-        <ModelSelector />
       </div>
     </form>
   );

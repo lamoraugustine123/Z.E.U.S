@@ -827,6 +827,12 @@ code {
   width: 100%;
 }
 
+.input-row .setting-select {
+  flex-shrink: 0;
+  max-width: 220px;
+  margin-bottom: 2px;
+}
+
 .attach-btn {
   flex-shrink: 0;
   width: 40px;
