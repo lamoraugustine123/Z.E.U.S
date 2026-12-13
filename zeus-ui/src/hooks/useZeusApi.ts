@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import { apiRequest, API_BASE } from "../services/api";
+import { apiRequest } from "../services/api";
 import { invoke } from "@tauri-apps/api/core";
 
 export function useZeusApi() {
   const api = useMemo(() => ({
-    async sendMessage(message: string, conversationId?: number, provider?: string, opts?: { alreadySaved?: boolean; attachments?: any[] }) {
+    async sendMessage(message: string, conversationId?: number, provider?: string, model?: string, opts?: { alreadySaved?: boolean; attachments?: any[] }) {
       if (opts?.attachments && opts.attachments.length > 0) {
         return apiRequest(`/chat`, {
           method: "POST",
@@ -13,6 +13,7 @@ export function useZeusApi() {
             message,
             conversation_id: conversationId ?? null,
             provider: provider ?? null,
+            model: model ?? null,
             already_saved: !!opts.alreadySaved,
             attachments: opts.attachments,
           }),
@@ -22,6 +23,7 @@ export function useZeusApi() {
       params.set("message", message);
       if (conversationId) params.set("conversation_id", String(conversationId));
       if (provider) params.set("provider", provider);
+      if (model) params.set("model", model);
       if (opts?.alreadySaved) params.set("already_saved", "true");
       return apiRequest(`/chat?${params.toString()}`, { method: "POST" });
     },
@@ -111,6 +113,17 @@ export function useZeusApi() {
       return apiRequest(`/models?${qs.toString()}`);
     },
 
+    async getActiveModel() {
+      return apiRequest(`/models/active`);
+    },
+    async setActiveModel(provider?: string | null, model?: string | null) {
+      return apiRequest(`/models/active`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: provider ?? null, model: model ?? null }),
+      });
+    },
+
     async getSystemStats() {
       return apiRequest("/system/stats");
     },
@@ -197,7 +210,7 @@ export function useZeusApi() {
     },
 
     imageFileUrl(imageId: string) {
-      return `${API_BASE}/api/v1/images/library/${imageId}/file`;
+      return `http://localhost:8765/api/v1/images/library/${imageId}/file`;
     },
   }), []);
 

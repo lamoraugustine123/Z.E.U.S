@@ -218,7 +218,7 @@ export default function App() {
       });
 
     try {
-      let res: any = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, { attachments: nextMessage.attachments });
+      let res: any = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, activeModel, { attachments: nextMessage.attachments });
       let pending = extractPendingPermission(res);
       let prompts = 0;
 
@@ -236,7 +236,7 @@ export default function App() {
           pending = null;
           break;
         }
-        res = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, { alreadySaved: true, attachments: nextMessage.attachments });
+        res = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, activeModel, { alreadySaved: true, attachments: nextMessage.attachments });
         pending = extractPendingPermission(res);
       }
 
@@ -255,7 +255,7 @@ export default function App() {
         const granted = await askPermission(pending);
         if (granted) {
           try {
-            const retryRes: any = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, { alreadySaved: true, attachments: nextMessage.attachments });
+            const retryRes: any = await api.sendMessage(nextMessage.fullText ?? nextMessage.text, conversationId, undefined, activeModel, { alreadySaved: true, attachments: nextMessage.attachments });
             addExchange(retryRes, retryRes.message || "");
           } catch (retryErr) {
             console.error("Retry failed", retryErr);

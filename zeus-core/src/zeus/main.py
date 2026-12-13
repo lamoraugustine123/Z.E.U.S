@@ -28,6 +28,7 @@ from zeus.plugins.code_assistant import CodeAssistantPlugin
 from zeus.plugins.rag import RAGPlugin
 from zeus.plugins.documents import DocumentsPlugin
 from zeus.plugins.image_generation import ImageGenerationPlugin
+from zeus.plugins.obsidian import ObsidianPlugin
 from zeus.utils.logging import configure_logging, get_logger
 
 logger = get_logger("zeus.main")
@@ -133,6 +134,14 @@ async def lifespan(app: FastAPI):
         registry.register_many(image_generation.get_tools())
     except Exception as exc:
         logger.warning("zeus.plugins.image_generation_registration_failed", error=str(exc))
+
+    # Register Obsidian plugin + its tools
+    try:
+        obsidian = ObsidianPlugin()
+        _plugin_manager.register(obsidian, enabled=True)
+        registry.register_many(obsidian.get_tools())
+    except Exception as exc:
+        logger.warning("zeus.plugins.obsidian_registration_failed", error=str(exc))
 
     logger.info("zeus.plugins.registered", tools=len(registry.list()))
 

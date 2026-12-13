@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import ModelSelector from "./ModelSelector";
 import type { AttachmentPayload } from "../types/attachment";
 
 interface ChatInputFormProps {
@@ -252,6 +253,9 @@ export default function ChatInputForm({ conversationId, isProcessingQueue, onSen
             </button>
           )}
         </div>
+      </div>
+      <div className="input-form-model">
+        <ModelSelector />
       </div>
     </form>
   );

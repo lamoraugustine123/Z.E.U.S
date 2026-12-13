@@ -13,6 +13,7 @@ import re
 from typing import Any, AsyncIterator
 
 from zeus.config import get_settings, get_system_prompt
+from zeus.database import get_database
 from zeus.llm.cloud_fallback import CloudProvider, get_provider
 from zeus.llm.model_router import ModelProfile, ModelRouter, TaskType, detect_task
 from zeus.llm.ollama_client import OllamaClient
@@ -54,10 +55,27 @@ class LLMRouter:
             self._cloud_providers[provider] = get_provider(provider, api_key)
         return self._cloud_providers[provider]
 
-    def _explicit_cloud_model(self, model: str | None) -> str | None:
-        """A caller-supplied model other than the Ollama default is a cloud
-        model/alias the caller chose; None means 'route it for me'."""
-        if model is None or model == self.settings.ollama.model:
+    def _resolve_selection(
+        self, model: str | None = None, provider: str | None = None
+    ) -> tuple[str | None, str | None]:
+        if model is not None or provider is not None:
+            if model is None or provider is None:
+                p, m = get_active_selection()
+                if model is None:
+                    model = m
+                if provider is None:
+                    provider = p
+            return provider, model
+        return get_active_selection()
+
+    def _explicit_cloud_model(self, model: str | None, provider: str | None = None) -> str | None:
+        if model is None:
+            return None
+        if provider is not None:
+            return model
+        if provider == "ollama" or (provider is None and model == self.settings.ollama.model):
+            return None
+        if model == self.settings.ollama.model:
             return None
         return model
 
@@ -66,11 +84,12 @@ class LLMRouter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         explicit_model: str | None = None,
+        provider: str | None = None,
     ) -> tuple[TaskType | None, list[tuple[str, CloudProvider, str]]]:
         """Ordered (provider_name, client, model) cloud attempts for a request."""
         if not self.settings.cloud.enabled:
             return None, []
-        explicit = self._explicit_cloud_model(explicit_model)
+        explicit = self._explicit_cloud_model(explicit_model, provider)
         if self.settings.cloud.model_routing_enabled:
             task, profiles = self.model_router.candidates(
                 messages, tools=tools, explicit_model=explicit
@@ -91,6 +110,8 @@ class LLMRouter:
                 continue
             seen.add((profile.provider, profile.model))
             candidates.append((profile.provider, client, profile.model))
+        if provider is not None:
+            candidates = [c for c in candidates if c[0] == provider]
         if candidates:
             logger.info(
                 "router.route task=%s models=%s explicit=%s routed=%s",
@@ -221,18 +242,20 @@ class LLMRouter:
         max_tool_steps: int = 5,
         mood: str | None = None,
         tools: list[dict[str, Any]] | None = None,
+        provider: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Chat with tool calling support. Executes tool calls and feeds results back.
         Tries the routed cloud fallback chain (tool-calling task) first,
         then Ollama.
         """
+        provider, model = self._resolve_selection(model, provider)
         mood = mood or self.settings.mood.mood
         system_prompt = get_system_prompt(mood)
         if tools is None:
             tools = registry.to_openai_schemas()
 
-        _, cloud_candidates = self._cloud_candidates(messages, tools=tools, explicit_model=model)
+        _, cloud_candidates = self._cloud_candidates(messages, tools=tools, explicit_model=model, provider=provider)
         providers_to_try: list[tuple[str, Any]] = [
             (provider_name, (client, cloud_model))
             for provider_name, client, cloud_model in cloud_candidates
@@ -402,15 +425,17 @@ class LLMRouter:
         model: str | None = None,
         mood: str | None = None,
         stream: bool = False,
+        provider: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Simple chat without tool calling. Tries the routed cloud fallback
         chain first, falls back to Ollama."""
+        provider, model = self._resolve_selection(model, provider)
         mood = mood or self.settings.mood.mood
         system_prompt = get_system_prompt(mood)
         conversation = [{"role": "system", "content": system_prompt}] + list(messages)
 
-        _, candidates = self._cloud_candidates(messages, explicit_model=model)
+        _, candidates = self._cloud_candidates(messages, explicit_model=model, provider=provider)
         for provider_name, client, cloud_model in candidates:
             try:
                 reply = await client.chat(cloud_model, conversation, stream=stream, **kwargs)
@@ -463,9 +488,11 @@ class LLMRouter:
         self,
         messages: list[dict[str, str]],
         model: str | None = None,
+        provider: str | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[str]:
-        _, candidates = self._cloud_candidates(messages, explicit_model=model)
+        provider, model = self._resolve_selection(model, provider)
+        _, candidates = self._cloud_candidates(messages, explicit_model=model, provider=provider)
 
         yielded_any = False
         for provider_name, client, cloud_model in candidates:
@@ -503,6 +530,19 @@ class LLMRouter:
         except Exception as exc:
             logger.warning("router.embeddings_failed error=%s", str(exc))
             return []
+
+
+def get_active_selection() -> tuple[str | None, str | None]:
+    db = get_database()
+    provider = db.get_setting("active_provider")
+    model = db.get_setting("active_model")
+    return (provider or None, model or None)
+
+
+def set_active_selection(provider: str | None, model: str | None) -> None:
+    db = get_database()
+    db.set_setting("active_provider", provider or "")
+    db.set_setting("active_model", model or "")
 
 
 _router: LLMRouter | None = None

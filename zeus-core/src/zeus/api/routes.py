@@ -88,7 +88,7 @@ async def chat(
     message: str = "",
     conversation_id: int | None = None,
     model: str | None = None,
-    provider: str = "local",
+    provider: str | None = None,
     already_saved: bool = False,
     payload: dict[str, Any] | None = Body(default=None),
 ) -> dict[str, Any]:
@@ -147,29 +147,6 @@ async def chat(
         else:
             history.append({"role": "user", "content": message + search_context})
     
-    if provider == "groq":
-        router_llm = get_router()
-        p = router_llm._cloud("groq")
-        if p is None:
-            return {"error": "Groq not configured"}
-        cloud_model = model or "openai/gpt-oss-20b"
-        raw = await p.chat(cloud_model, history, stream=False)
-        content = raw.get("choices", [{}])[0].get("message", {}).get("content", "")
-        resolved_model = cloud_model
-        db.add_message(cid, "assistant", content, metadata={"model": resolved_model, "provider": "groq", "tool_calls": []})
-        return {
-            "conversation_id": cid,
-            "message": content,
-            "model": resolved_model,
-            "provider": "groq",
-            "tool_calls": [],
-            "token_usage": {},
-        }
-
-    # Use chat_with_tools for proper tool calling. Image attachments are
-    # transformed into provider content parts on the latest user message;
-    # the router adapts them per provider (Ollama images[], OpenAI parts,
-    # Anthropic blocks). Non-image attachments are already in the text.
     image_urls = [
         str(a.get("data_url"))
         for a in attachments
@@ -181,7 +158,7 @@ async def chat(
         history[-1] = {**history[-1], "content": parts}
 
     result = await router_llm.chat_with_tools(
-        history, model=model, mood=settings.mood.mood, stream=False, max_tool_steps=12
+        history, model=model, provider=provider, mood=settings.mood.mood, stream=False, max_tool_steps=12
     )
 
     content = _extract_content(result.get("message", {}))
@@ -358,6 +335,37 @@ async def set_mood(req: MoodRequest) -> dict[str, Any]:
         "system_prompt": get_system_prompt(settings.mood.mood),
     }
 
+class ActiveModelRequest(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+
+@router.get("/models/active", tags=["models"])
+async def get_active_model() -> dict[str, Any]:
+    from zeus.llm.router import get_active_selection
+    provider, model = get_active_selection()
+    return {"provider": provider, "model": model, "mode": "pinned" if model else "auto"}
+
+@router.post("/models/active", tags=["models"])
+async def set_active_model(req: ActiveModelRequest) -> dict[str, Any]:
+    from zeus.llm.router import set_active_selection
+    if req.model is not None or req.provider is not None:
+        models = await list_models("all")
+        match = None
+        for m in models:
+            if req.model is not None and (m.get("model") == req.model or m.get("name") == req.model):
+                if req.provider is None or m.get("provider") == req.provider:
+                    match = m
+                    break
+            if req.model is None and req.provider is not None and m.get("provider") == req.provider:
+                match = m
+                break
+        if req.model is not None and match is None:
+            return {"error": f"Unknown model: {req.model}"}
+        if req.model is None and req.provider is not None and match is None:
+            return {"error": f"Unknown provider: {req.provider}"}
+    set_active_selection(req.provider, req.model)
+    return {"provider": req.provider, "model": req.model, "mode": "pinned" if req.model else "auto", "status": "ok"}
+
 
 # ---------- Automation execution ----------
 
@@ -499,8 +507,8 @@ async def list_models(provider: str = "local") -> list[dict[str, Any]]:
 
     provider=local (default): Ollama models. provider=openrouter: the routed
     cloud profiles (incl. OpenRouter) from ModelRouter, with cost/context/
-    strengths/default flags. provider=groq: fixed Groq list.
-    provider=all: local + cloud profiles + groq, de-duplicated — what the
+    strengths/default flags.
+    provider=all: local + cloud profiles, de-duplicated — what the
     UI uses to resolve whichever model actually answered.
     """
     settings = get_settings()
@@ -510,12 +518,6 @@ async def list_models(provider: str = "local") -> list[dict[str, Any]]:
 
         return ModelRouter.from_cloud_settings(settings.cloud).describe_profiles()
 
-    def _groq_models() -> list[dict[str, Any]]:
-        return [
-            {"name": "openai/gpt-oss-20b", "model": "openai/gpt-oss-20b", "provider": "groq", "details": {"family": "gpt-oss", "parameter_size": "20B", "quantization_level": "fp16", "format": "gguf"}, "size": 0, "digest": "groq"},
-            {"name": "openai/gpt-oss-120b", "model": "openai/gpt-oss-120b", "provider": "groq", "details": {"family": "gpt-oss", "parameter_size": "120B", "quantization_level": "fp16", "format": "gguf"}, "size": 0, "digest": "groq"},
-        ]
-
     async def _local_models() -> list[dict[str, Any]]:
         client = OllamaClient(host=settings.ollama.host, timeout=settings.ollama.request_timeout)
         try:
@@ -523,6 +525,8 @@ async def list_models(provider: str = "local") -> list[dict[str, Any]]:
             for m in models:
                 m.setdefault("provider", "ollama")
                 m.setdefault("model", m.get("name"))
+                caps = m.get("capabilities") or []
+                m["chat_capable"] = ("tools" in caps) or ("completion" in caps)
             return models
         except Exception as exc:
             logger.warning("Failed to list models: %s", str(exc))
@@ -532,19 +536,16 @@ async def list_models(provider: str = "local") -> list[dict[str, Any]]:
 
     if provider == "openrouter":
         return _cloud_profiles()
-    if provider == "groq":
-        return _groq_models()
     if provider == "all":
         combined: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
-        for m in await _local_models() + _cloud_profiles() + _groq_models():
+        for m in await _local_models() + _cloud_profiles():
             key = (str(m.get("provider")), str(m.get("name") or m.get("model")))
             if key not in seen:
                 seen.add(key)
                 combined.append(m)
         return combined
     return await _local_models()
-
 
 @router.post("/tts/synthesize", tags=["voice"])
 async def tts_synthesize(

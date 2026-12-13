@@ -19,23 +19,45 @@ class BrowserPlugin(ZeusPlugin):
     def __init__(self, config: dict[str, Any] | None = None):
         super().__init__(config)
         self._llm = None
+        self._llm_key = None
 
     def _get_llm(self):
-        """Get the LLM instance for browser-use, using Ollama's OpenAI-compatible endpoint."""
-        if self._llm is None:
-            try:
-                from browser_use.llm import ChatOpenAI
-                from zeus.config import get_settings
+        """Get the LLM instance for browser-use, following the active selection."""
+        from zeus.llm.router import get_active_selection
 
-                settings = get_settings()
+        provider, model = get_active_selection()
+        key = (provider, model)
+        if self._llm is not None and self._llm_key == key:
+            return self._llm
+        try:
+            from browser_use.llm import ChatOpenAI
+            from zeus.config import get_settings
+
+            settings = get_settings()
+            if provider == "openrouter" and model:
+                import os
                 self._llm = ChatOpenAI(
-                    model=settings.ollama.model,
-                    base_url=f"{settings.ollama.host.rstrip('/')}/v1",
-                    api_key="ollama",  # Ollama doesn't validate API key
+                    model=model,
+                    base_url="https://openrouter.ai/api/v1",
+                    api_key=settings.cloud.openrouter_api_key or "",
                 )
-            except Exception as exc:
-                logger.error("browser.plugin.llm_init_failed error=%s", str(exc))
-                raise
+            elif provider == "groq" and model:
+                self._llm = ChatOpenAI(
+                    model=model,
+                    base_url="https://api.groq.com/openai/v1",
+                    api_key=settings.cloud.groq_api_key or "",
+                )
+            else:
+                m = model or settings.ollama.model
+                self._llm = ChatOpenAI(
+                    model=m,
+                    base_url=f"{settings.ollama.host.rstrip('/')}/v1",
+                    api_key="ollama",
+                )
+            self._llm_key = key
+        except Exception as exc:
+            logger.error("browser.plugin.llm_init_failed error=%s", str(exc))
+            raise
         return self._llm
 
     def get_tools(self) -> list[Tool]:

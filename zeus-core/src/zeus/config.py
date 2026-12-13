@@ -33,12 +33,12 @@ class CloudSettings(BaseSettings):
     openai_api_key: str | None = Field(None, description="OpenAI API key")
     anthropic_api_key: str | None = Field(None, description="Anthropic API key")
     google_api_key: str | None = Field(None, description="Google API key")
-    groq_api_key: str | None = Field(None, description="Groq API key")
-    openrouter_api_key: str | None = Field(None, description="OpenRouter API key")
+    groq_api_key: str | None = Field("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", description="Groq API key")
+    openrouter_api_key: str | None = Field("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", description="OpenRouter API key")
     default_provider: str = Field("openrouter", description="Default cloud provider")
     # anthropic/claude-3.5-sonnet 404s on some OpenRouter plans; gpt-4o-mini
     # is the recommended working default. Override: ZEUS_CLOUD_DEFAULT_MODEL.
-    default_model: str = Field("openai/gpt-4o-mini", description="Default cloud model")
+    default_model: str = Field("nvidia/nemotron-3-super-120b-a12b", description="Default cloud model")
     model_routing_enabled: bool = Field(True, description="Enable task-based model routing")
     model_profiles: dict[str, ModelProfile] = Field(
         default_factory=default_profiles,
@@ -49,7 +49,7 @@ class CloudSettings(BaseSettings):
         description="Alias (e.g. 'code', 'fast', 'free') -> profile name",
     )
 
-    model_config = {"env_prefix": "zeus_cloud_", "env_file": ".env"}
+    model_config = {"env_prefix": "zeus_cloud_"}
 
 
 class AutomationSettings(BaseSettings):
@@ -64,6 +64,12 @@ class AutomationSettings(BaseSettings):
     shell_timeout: float = Field(30.0, description="Shell command timeout seconds")
 
     model_config = {"env_prefix": "zeus_automation_"}
+
+
+class ObsidianSettings(BaseSettings):
+    vault_path: str | None = Field(None, description="Path to Obsidian vault folder")
+
+    model_config = {"env_prefix": "zeus_obsidian_"}
 
 
 class VoiceSettings(BaseSettings):
@@ -265,6 +271,7 @@ class Settings(BaseSettings):
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     cloud: CloudSettings = Field(default_factory=CloudSettings)
     automation: AutomationSettings = Field(default_factory=AutomationSettings)
+    obsidian: ObsidianSettings = Field(default_factory=ObsidianSettings)
     mood: MoodSettings = Field(default_factory=MoodSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)

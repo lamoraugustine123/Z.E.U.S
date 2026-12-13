@@ -91,6 +91,41 @@ def default_profiles() -> dict[str, ModelProfile]:
             cost_tier="low",
             context_window=128_000,
         ),
+        "nemotron-3-super": ModelProfile(
+            provider="openrouter",
+            model="nvidia/nemotron-3-super-120b-a12b",
+            strengths=[TaskType.CODE_GENERATION, TaskType.REASONING, TaskType.TOOL_CALLING, TaskType.LONG_CONTEXT],
+            cost_tier="free",
+            context_window=1_000_000,
+        ),
+        "nemotron-3-ultra": ModelProfile(
+            provider="openrouter",
+            model="nvidia/nemotron-3-ultra-550b-a55b",
+            strengths=[TaskType.REASONING, TaskType.CODE_REVIEW, TaskType.LONG_CONTEXT],
+            cost_tier="free",
+            context_window=1_000_000,
+        ),
+        "nemotron-3.5-lightning": ModelProfile(
+            provider="openrouter",
+            model="nvidia/nemotron-3.5-lightning:free",
+            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
+            cost_tier="free",
+            context_window=128_000,
+        ),
+        "moonshot-k2.5": ModelProfile(
+            provider="openrouter",
+            model="moonshotai/kimi-k2.5",
+            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
+            cost_tier="low",
+            context_window=128_000,
+        ),
+        "deepseek-v4.1-flash": ModelProfile(
+            provider="openrouter",
+            model="deepseek/deepseel-v4.1-flash",
+            strengths=[TaskType.CODE_GENERATION, TaskType.QUICK_RESPONSE],
+            cost_tier="low",
+            context_window=128_000,
+        ),
     }
 
 
@@ -110,6 +145,10 @@ MODEL_ALIASES: dict[str, str] = {
     "claude": "claude-sonnet",
     "sonnet": "claude-sonnet",
     "long": "claude-sonnet",
+    "nemotron": "nemotron-3-super",
+    "ultra": "nemotron-3-ultra",
+    "moonshot": "moonshot-k2.5",
+    "deepseek": "deepseek-v4.1-flash",
 }
 
 # Preferred profile per task. Expensive models (Claude Sonnet, GPT-4o) are

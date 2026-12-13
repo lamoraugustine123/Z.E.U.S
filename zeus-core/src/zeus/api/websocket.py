@@ -43,10 +43,12 @@ async def websocket_endpoint(ws: WebSocket):
             msg_type = payload.get("type", "chat")
             if msg_type == "chat":
                 message = payload.get("message", "")
+                model = payload.get("model")
+                provider = payload.get("provider")
                 cid = payload.get("conversation_id") or db.create_conversation()
                 db.add_message(cid, "user", message)
                 result = await router_llm.chat_with_tools(
-                    [{"role": "user", "content": message}], stream=False, max_tool_steps=12
+                    [{"role": "user", "content": message}], model=model, provider=provider, stream=False, max_tool_steps=12
                 )
                 content = _extract_content(result.get("message", {}))
                 tool_calls = result.get("tool_calls_executed", [])
