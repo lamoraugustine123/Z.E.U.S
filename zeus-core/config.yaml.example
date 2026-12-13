@@ -13,12 +13,18 @@ ollama:
 
 cloud:
   enabled: false
-  default_provider: openai
-  default_model: gpt-4o-mini
+  default_provider: openrouter
+  # Working OpenRouter default; override with ZEUS_CLOUD_DEFAULT_MODEL.
+  # anthropic/claude-3.5-sonnet 404s on some OpenRouter plans.
+  default_model: openai/gpt-4o-mini
+  model_routing_enabled: true
+  # model_profiles / model_aliases default in zeus/llm/model_router.py;
+  # set ZEUS_CLOUD_MODEL_ROUTING_ENABLED=false to pin default_model.
   # API keys are best set via environment variables (ZEUS_CLOUD_OPENAI_API_KEY, etc.)
   openai_api_key: null
   anthropic_api_key: null
   google_api_key: null
+  openrouter_api_key: null
 
 automation:
   enabled: true

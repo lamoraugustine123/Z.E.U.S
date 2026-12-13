@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Body, Response, UploadFile, File
 
 from pydantic import BaseModel
 
@@ -85,14 +85,39 @@ class ChatRequest:
 
 @router.post("/chat", tags=["chat"])
 async def chat(
-    message: str,
+    message: str = "",
     conversation_id: int | None = None,
     model: str | None = None,
+    provider: str = "local",
+    already_saved: bool = False,
+    payload: dict[str, Any] | None = Body(default=None),
 ) -> dict[str, Any]:
+    attachments: list[dict[str, Any]] = []
+    if payload:
+        message = payload.get("message", message)
+        conversation_id = payload.get("conversation_id", conversation_id)
+        model = payload.get("model", model)
+        provider = payload.get("provider", provider)
+        already_saved = bool(payload.get("already_saved", already_saved))
+        raw_attachments = payload.get("attachments") or []
+        if isinstance(raw_attachments, list):
+            attachments = [a for a in raw_attachments if isinstance(a, dict)]
     settings = get_settings()
     db = get_database()
     cid = conversation_id or db.create_conversation()
-    db.add_message(cid, "user", message)
+    # already_saved: frontend retrying the same user message after a
+    # permission grant — the first attempt already stored it.
+    if not already_saved:
+        att_meta = [
+            {
+                "name": str(a.get("name", "file"))[:200],
+                "type": str(a.get("type", ""))[:100],
+                "size": int(a.get("size", 0) or 0),
+                "kind": str(a.get("kind", "file")),
+            }
+            for a in attachments
+        ]
+        db.add_message(cid, "user", message, metadata={"attachments": att_meta} if att_meta else None)
 
     router_llm = get_router()
     
@@ -122,33 +147,91 @@ async def chat(
         else:
             history.append({"role": "user", "content": message + search_context})
     
-    # Use chat_with_tools for proper tool calling
+    if provider == "groq":
+        router_llm = get_router()
+        p = router_llm._cloud("groq")
+        if p is None:
+            return {"error": "Groq not configured"}
+        cloud_model = model or "openai/gpt-oss-20b"
+        raw = await p.chat(cloud_model, history, stream=False)
+        content = raw.get("choices", [{}])[0].get("message", {}).get("content", "")
+        resolved_model = cloud_model
+        db.add_message(cid, "assistant", content, metadata={"model": resolved_model, "provider": "groq", "tool_calls": []})
+        return {
+            "conversation_id": cid,
+            "message": content,
+            "model": resolved_model,
+            "provider": "groq",
+            "tool_calls": [],
+            "token_usage": {},
+        }
+
+    # Use chat_with_tools for proper tool calling. Image attachments are
+    # transformed into provider content parts on the latest user message;
+    # the router adapts them per provider (Ollama images[], OpenAI parts,
+    # Anthropic blocks). Non-image attachments are already in the text.
+    image_urls = [
+        str(a.get("data_url"))
+        for a in attachments
+        if a.get("kind") == "image" and str(a.get("data_url", "")).startswith("data:image/")
+    ]
+    if image_urls and history and history[-1]["role"] == "user":
+        parts: list[dict[str, Any]] = [{"type": "text", "text": history[-1]["content"]}]
+        parts += [{"type": "image_url", "image_url": {"url": url}} for url in image_urls]
+        history[-1] = {**history[-1], "content": parts}
+
     result = await router_llm.chat_with_tools(
-        history, model=model, mood=settings.mood.mood, stream=False
+        history, model=model, mood=settings.mood.mood, stream=False, max_tool_steps=12
     )
 
     content = _extract_content(result.get("message", {}))
     tool_calls = result.get("tool_calls_executed", [])
-    resolved_model = model or settings.ollama.model
+    # Actual model/provider that answered (routed cloud model or Ollama),
+    # not merely the requested/default one.
+    resolved_model = result.get("model") or model or settings.ollama.model
+    resolved_provider = result.get("provider") or provider
+
+    # Permission pending: surface it to the UI so it can prompt the user and
+    # retry. Don't store a placeholder assistant message for an answer that
+    # hasn't happened yet.
+    if result.get("needs_prompt") and result.get("capability"):
+        return {
+            "conversation_id": cid,
+            "message": "",
+            "model": resolved_model,
+            "provider": resolved_provider,
+            "tool_calls": tool_calls,
+            "token_usage": {},
+            "needs_prompt": True,
+            "capability": result["capability"],
+            "description": result.get("description", ""),
+            "high_risk": bool(result.get("high_risk", False)),
+            "previously_denied": bool(result.get("previously_denied", False)),
+            "pending_tool_call": result.get("pending_tool_call"),
+        }
+
     db.add_message(
         cid,
         "assistant",
         content,
-        metadata={"model": resolved_model, "tool_calls": tool_calls},
+        metadata={"model": resolved_model, "provider": resolved_provider, "tool_calls": tool_calls},
     )
     
-    # Extract token usage from Ollama response
+    # Token usage: Ollama fields, or OpenAI/OpenRouter `usage` for cloud replies
     raw = result.get("raw", {})
+    usage = raw.get("usage", {}) if isinstance(raw, dict) else {}
     token_usage = {
-        "prompt_tokens": raw.get("prompt_eval_count", 0),
-        "completion_tokens": raw.get("eval_count", 0),
-        "total_tokens": raw.get("prompt_eval_count", 0) + raw.get("eval_count", 0),
+        "prompt_tokens": raw.get("prompt_eval_count", 0) or usage.get("prompt_tokens", 0),
+        "completion_tokens": raw.get("eval_count", 0) or usage.get("completion_tokens", 0),
+        "total_tokens": (raw.get("prompt_eval_count", 0) + raw.get("eval_count", 0))
+        or usage.get("total_tokens", 0),
     }
     
     return {
         "conversation_id": cid,
         "message": content,
         "model": resolved_model,
+        "provider": resolved_provider,
         "tool_calls": tool_calls,
         "token_usage": token_usage,
     }
@@ -207,6 +290,7 @@ async def list_permissions() -> list[dict[str, Any]]:
                 "description": CAPABILITY_DESCRIPTIONS.get(cap, ""),
                 "granted": pm.check(cap),
                 "needs_prompt": pm.needs_prompt(cap),
+                "state": pm.state(cap).value,
                 "high_risk": pm.is_high_risk(cap),
             }
         )
@@ -240,6 +324,8 @@ async def check_permission(capability: str) -> dict[str, Any]:
         "capability": capability,
         "granted": pm.check(capability),
         "needs_prompt": pm.needs_prompt(capability),
+        "state": pm.state(capability).value,
+        "previously_denied": pm.is_denied(capability),
         "high_risk": pm.is_high_risk(capability),
     }
 
@@ -293,6 +379,9 @@ async def execute_automation(req: AutomationExecuteRequest) -> dict[str, Any]:
                     "error": f"Permission required: {tool_obj.capability}",
                     "needs_prompt": True,
                     "capability": tool_obj.capability,
+                    "description": CAPABILITY_DESCRIPTIONS.get(tool_obj.capability, ""),
+                    "high_risk": pm.is_high_risk(tool_obj.capability),
+                    "previously_denied": pm.is_denied(tool_obj.capability),
                 }
             return {"error": f"Permission denied: {tool_obj.capability}"}
     try:
@@ -405,14 +494,109 @@ async def system_stats() -> dict[str, Any]:
 # ---------- Models ----------
 
 @router.get("/models", tags=["models"])
-async def list_models() -> list[dict[str, Any]]:
-    """List available Ollama models with metadata."""
-    client = OllamaClient()
+async def list_models(provider: str = "local") -> list[dict[str, Any]]:
+    """List available models with metadata.
+
+    provider=local (default): Ollama models. provider=openrouter: the routed
+    cloud profiles (incl. OpenRouter) from ModelRouter, with cost/context/
+    strengths/default flags. provider=groq: fixed Groq list.
+    provider=all: local + cloud profiles + groq, de-duplicated — what the
+    UI uses to resolve whichever model actually answered.
+    """
+    settings = get_settings()
+
+    def _cloud_profiles() -> list[dict[str, Any]]:
+        from zeus.llm.model_router import ModelRouter
+
+        return ModelRouter.from_cloud_settings(settings.cloud).describe_profiles()
+
+    def _groq_models() -> list[dict[str, Any]]:
+        return [
+            {"name": "openai/gpt-oss-20b", "model": "openai/gpt-oss-20b", "provider": "groq", "details": {"family": "gpt-oss", "parameter_size": "20B", "quantization_level": "fp16", "format": "gguf"}, "size": 0, "digest": "groq"},
+            {"name": "openai/gpt-oss-120b", "model": "openai/gpt-oss-120b", "provider": "groq", "details": {"family": "gpt-oss", "parameter_size": "120B", "quantization_level": "fp16", "format": "gguf"}, "size": 0, "digest": "groq"},
+        ]
+
+    async def _local_models() -> list[dict[str, Any]]:
+        client = OllamaClient(host=settings.ollama.host, timeout=settings.ollama.request_timeout)
+        try:
+            models = await client.list_models()
+            for m in models:
+                m.setdefault("provider", "ollama")
+                m.setdefault("model", m.get("name"))
+            return models
+        except Exception as exc:
+            logger.warning("Failed to list models: %s", str(exc))
+            return []
+        finally:
+            await client.aclose()
+
+    if provider == "openrouter":
+        return _cloud_profiles()
+    if provider == "groq":
+        return _groq_models()
+    if provider == "all":
+        combined: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for m in await _local_models() + _cloud_profiles() + _groq_models():
+            key = (str(m.get("provider")), str(m.get("name") or m.get("model")))
+            if key not in seen:
+                seen.add(key)
+                combined.append(m)
+        return combined
+    return await _local_models()
+
+
+@router.post("/tts/synthesize", tags=["voice"])
+async def tts_synthesize(
+    text: str,
+    voice: str = "af_bella",
+    speed: float = 1.0,
+    lang: str = "en-us",
+) -> Response:
+    """Synthesize text to speech using Kokoro."""
+    from zeus.tts.kokoro_tts import KokoroTTS
+
+    settings = get_settings()
+    tts = KokoroTTS(
+        model_path=settings.voice.kokoro_model_path,
+        voices_path=settings.voice.kokoro_voices_path,
+    )
+    if not tts.is_available():
+        return Response(
+            content=b'{"error":"kokoro-onnx not installed"}',
+            media_type="application/json",
+            status_code=503,
+        )
     try:
-        models = await client.list_models()
-        return models
+        audio_bytes = tts.synthesize(text, voice=voice, speed=speed, lang=lang)
     except Exception as exc:
-        logger.warning("Failed to list models: %s", str(exc))
-        return []
-    finally:
-        await client.aclose()
+        logger.warning("TTS synthesis failed: %s", str(exc))
+        return Response(
+            content=f'{{"error":"{str(exc)}"}}'.encode(),
+            media_type="application/json",
+            status_code=503,
+        )
+    return Response(content=audio_bytes, media_type="audio/wav")
+
+
+@router.post("/stt/transcribe", tags=["voice"])
+async def stt_transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Transcribe uploaded audio using faster-whisper."""
+    try:
+        from faster_whisper import WhisperModel  # type: ignore
+    except ImportError:
+        return {"error": "faster-whisper not installed"}
+    try:
+        import tempfile, os
+        data = await file.read()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
+            tmp.write(data)
+            path = tmp.name
+        model = WhisperModel("base", device="cpu", compute_type="int8")
+        segments, _ = model.transcribe(path)
+        text = " ".join(s.text for s in segments).strip()
+        os.remove(path)
+        return {"text": text}
+    except Exception as exc:
+        logger.warning("STT failed: %s", str(exc))
+        return {"error": str(exc)}

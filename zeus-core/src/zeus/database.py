@@ -10,6 +10,29 @@ from typing import Any, Iterator
 from zeus.config import get_settings
 
 
+def _derive_title(content: str, max_len: int = 52) -> str:
+    """Derive a concise, professional conversation title from the first user message."""
+    text = " ".join((content or "").split()).strip()
+    if not text:
+        return ""
+    # Prefer the first sentence/clause when it is reasonably descriptive.
+    for sep in (". ", "? ", "! ", " — ", " - "):
+        head = text.split(sep)[0].strip()
+        if 12 <= len(head) <= max_len:
+            text = head
+            break
+    if len(text) > max_len:
+        cut = text[:max_len]
+        last_space = cut.rfind(" ")
+        if last_space >= 20:
+            cut = cut[:last_space]
+        text = cut.strip()
+    text = text.rstrip(" ,.;:?\"'")
+    if text:
+        text = text[0].upper() + text[1:]
+    return text
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +78,59 @@ CREATE TABLE IF NOT EXISTS clipboard_history (
     content     TEXT NOT NULL,
     timestamp   TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS image_jobs (
+    id              TEXT PRIMARY KEY,
+    prompt          TEXT NOT NULL,
+    enhanced_prompt TEXT,
+    provider        TEXT,
+    model           TEXT,
+    status          TEXT NOT NULL DEFAULT 'queued',  -- queued|running|completed|failed|cancelled
+    progress        INTEGER NOT NULL DEFAULT 0,
+    width           INTEGER,
+    height          INTEGER,
+    count           INTEGER NOT NULL DEFAULT 1,
+    seed            INTEGER,
+    source_image_id TEXT,
+    settings_json   TEXT,
+    error           TEXT,
+    results_json    TEXT,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS image_library (
+    id              TEXT PRIMARY KEY,
+    job_id          TEXT,
+    prompt          TEXT NOT NULL,
+    enhanced_prompt TEXT,
+    provider        TEXT,
+    model           TEXT,
+    width           INTEGER,
+    height          INTEGER,
+    ext             TEXT NOT NULL,
+    file_path       TEXT NOT NULL,
+    source_image_id TEXT,
+    settings_json   TEXT,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS image_providers (
+    id          TEXT PRIMARY KEY,
+    entry_json  TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS image_quota (
+    provider    TEXT NOT NULL,
+    day         TEXT NOT NULL,  -- YYYY-MM-DD (UTC)
+    count       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (provider, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_image_library_created ON image_library(created_at);
+CREATE INDEX IF NOT EXISTS idx_image_jobs_created ON image_jobs(created_at);
 
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
@@ -121,7 +197,18 @@ class Database:
 
     def list_conversations(self, limit: int = 50) -> list[sqlite3.Row]:
         return self.fetchall(
-            "SELECT * FROM conversations ORDER BY updated_at DESC LIMIT ?", (limit,)
+            """
+            SELECT c.*,
+                   (SELECT substr(content, 1, 90) FROM messages
+                     WHERE conversation_id = c.id AND role = 'user'
+                     ORDER BY timestamp ASC LIMIT 1) AS topic,
+                   (SELECT COUNT(*) FROM messages
+                     WHERE conversation_id = c.id) AS message_count
+            FROM conversations c
+            WHERE EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id)
+            ORDER BY c.updated_at DESC LIMIT ?
+            """,
+            (limit,),
         )
 
     def add_message(
@@ -146,7 +233,30 @@ class Database:
             "UPDATE conversations SET updated_at = datetime('now') WHERE id = ?",
             (conversation_id,),
         )
+        if role == "user":
+            self._auto_title_if_first(conversation_id, content)
         return int(cur.lastrowid)
+
+    def _auto_title_if_first(self, conversation_id: int, content: str) -> None:
+        """Give a conversation a professional title derived from its first user message."""
+        row = self.fetchone(
+            "SELECT title FROM conversations WHERE id = ?", (conversation_id,)
+        )
+        title = (row["title"] or "").strip() if row else ""
+        if title and title.lower() not in ("new conversation", "untitled"):
+            return
+        count_row = self.fetchone(
+            "SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND role = 'user'",
+            (conversation_id,),
+        )
+        if not count_row or count_row["c"] != 1:
+            return
+        new_title = _derive_title(content)
+        if new_title:
+            self.execute(
+                "UPDATE conversations SET title = ? WHERE id = ?",
+                (new_title, conversation_id),
+            )
 
     def get_messages(self, conversation_id: int) -> list[sqlite3.Row]:
         return self.fetchall(

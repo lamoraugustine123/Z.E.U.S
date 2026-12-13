@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from zeus.plugins.base import Tool
+from zeus.plugins.base import Tool, sanitize_tool_name
 
 
 class ToolRegistry:
@@ -19,7 +19,16 @@ class ToolRegistry:
             self.register(tool)
 
     def get(self, name: str) -> Tool | None:
-        return self._tools.get(name)
+        tool = self._tools.get(name)
+        if tool is not None:
+            return tool
+        # Models calling cloud providers see sanitized names (fs_read);
+        # resolve them back to the registered dotted name (fs.read).
+        sanitized = sanitize_tool_name(name)
+        for key, candidate in self._tools.items():
+            if sanitize_tool_name(key) == sanitized:
+                return candidate
+        return None
 
     def list(self) -> list[str]:
         return list(self._tools.keys())

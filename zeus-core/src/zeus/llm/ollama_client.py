@@ -78,7 +78,7 @@ class OllamaClient:
             payload["tools"] = tools
         client = await self._get_client()
         if stream:
-            return await self._stream_chat(client, payload)
+            return self._stream_chat(client, payload)
         resp = await client.post(f"{self.host}/api/chat", json=payload)
         resp.raise_for_status()
         return resp.json()

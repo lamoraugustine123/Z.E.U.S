@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+
+def sanitize_tool_name(name: str) -> str:
+    """OpenAI/OpenRouter reject dots etc. in function names (``^[a-zA-Z0-9_-]+$``);
+    Ollama tolerates dotted names like ``fs.read``. Emit the sanitized form."""
+    return re.sub(r"[^a-zA-Z0-9_-]", "_", name)
 
 
 class Tool:
@@ -26,7 +33,7 @@ class Tool:
         return {
             "type": "function",
             "function": {
-                "name": self.name,
+                "name": sanitize_tool_name(self.name),
                 "description": self.description,
                 "parameters": self.parameters,
             },

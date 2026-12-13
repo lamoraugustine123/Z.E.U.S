@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { useGalaxyStore, messageToNote, GalaxyNote } from "../stores/galaxyStore";
-import { useChatStore } from "../stores/chatStore";
+import { useGalaxyStore, GalaxyNote } from "../stores/galaxyStore";
 
 interface GalaxyProps {
   onNoteClick?: (note: GalaxyNote) => void;
@@ -33,21 +32,6 @@ export default function Galaxy({ onNoteClick }: GalaxyProps) {
   const [isInitialized, setIsInitialized] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const galaxyNotes = useGalaxyStore((s) => s.notes);
-  const messages = useChatStore((s) => s.messages);
-
-  // Sync new messages from chat to galaxy store
-  useEffect(() => {
-    const chatNotes = messages
-      .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m, i) => messageToNote(m, i));
-    
-    // Add any new notes that aren't already in galaxy store
-    const existingIds = new Set(galaxyNotes.map((n) => n.id));
-    const newNotes = chatNotes.filter((n) => !existingIds.has(n.id));
-    if (newNotes.length > 0) {
-      newNotes.forEach((note) => useGalaxyStore.getState().addNote(note));
-    }
-  }, [messages, galaxyNotes]);
 
   // Use galaxy store notes for rendering
   const memoizedNotes = galaxyNotes;
@@ -652,28 +636,16 @@ export default function Galaxy({ onNoteClick }: GalaxyProps) {
   }, [isInitialized]);
 
   return (
-    <div className="galaxy-panel-content">
+    <div className="galaxy-viewport galaxy-map-canvas">
       <div className="galaxy-canvas" ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      <div className="galaxy-notes-sidebar">
-        <h4>NOTES ({memoizedNotes.length})</h4>
-        <div className="notes-list">
-          {memoizedNotes.map((note) => (
-            <div
-              key={note.id}
-              className="note-item"
-              onClick={() => onNoteClick?.(note)}
-            >
-              <span className="note-role" style={{ color: note.role === 'user' ? '#00ffff' : '#a855f7' }}>
-                {note.role === 'user' ? '◈' : '◆'}
-              </span>
-              <span className="note-preview">{note.content}</span>
-            </div>
-          ))}
-          {memoizedNotes.length === 0 && (
-            <div className="no-notes">Start a conversation to see notes here</div>
-          )}
-        </div>
+      <span className="galaxy-corner corner-tl" />
+      <span className="galaxy-corner corner-tr" />
+      <span className="galaxy-corner corner-bl" />
+      <span className="galaxy-corner corner-br" />
+      <div className="galaxy-hud hud-tl">
+        <span className="hud-dot" /> GALAXY · KNOWLEDGE MAP
       </div>
+      <div className="galaxy-hud hud-br">{memoizedNotes.length} orbs · live</div>
     </div>
   );
 }

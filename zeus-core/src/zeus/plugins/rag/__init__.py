@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from zeus.codebase import DENIED_DIR_NAMES, get_codebase_root, is_denied_path, resolve_in_root
 from zeus.config import get_settings
 from zeus.plugins.base import Tool, ZeusPlugin
 
@@ -155,7 +156,11 @@ class RAGPlugin(ZeusPlugin):
         return dot / (norm_a * norm_b)
 
     async def _index(self, path: str, recursive: bool = True) -> dict[str, Any]:
-        p = Path(path).expanduser()
+        root = get_codebase_root()
+        try:
+            p = resolve_in_root(path, root=root)
+        except PermissionError as exc:
+            return {"error": str(exc)}
         if not p.exists():
             return {"error": f"Path not found: {path}"}
 
@@ -163,13 +168,31 @@ class RAGPlugin(ZeusPlugin):
         if p.is_file():
             files = [p]
         elif p.is_dir():
-            pattern = "**/*" if recursive else "*"
-            files = [f for f in p.glob(pattern) if f.is_file()]
+            if recursive:
+                for dirpath, dirnames, filenames in os.walk(p):
+                    current = Path(dirpath)
+                    try:
+                        rel_parts = current.relative_to(root).parts
+                    except ValueError:
+                        rel_parts = ()
+                    dirnames[:] = [
+                        d
+                        for d in dirnames
+                        if d not in DENIED_DIR_NAMES
+                        and not (rel_parts[-1:] == ("src-tauri",) and d == "gen")
+                    ]
+                    files.extend(current / name for name in filenames)
+            else:
+                files = [f for f in p.iterdir() if f.is_file()]
 
         indexed = 0
         failed = 0
         for file_path in files:
             try:
+                resolved_file = file_path.resolve()
+                if not resolved_file.is_relative_to(root) or is_denied_path(resolved_file, root):
+                    continue
+                file_path = resolved_file
                 # Read file content
                 if file_path.suffix in {".py", ".js", ".ts", ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".html", ".css", ".scss", ".vue", ".jsx", ".tsx", ".rs", ".go", ".java", ".cpp", ".c", ".h", ".hpp"}:
                     content = file_path.read_text(encoding="utf-8", errors="ignore")

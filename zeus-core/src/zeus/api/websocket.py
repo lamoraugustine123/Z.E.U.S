@@ -46,15 +46,37 @@ async def websocket_endpoint(ws: WebSocket):
                 cid = payload.get("conversation_id") or db.create_conversation()
                 db.add_message(cid, "user", message)
                 result = await router_llm.chat_with_tools(
-                    [{"role": "user", "content": message}], stream=False
+                    [{"role": "user", "content": message}], stream=False, max_tool_steps=12
                 )
                 content = _extract_content(result.get("message", {}))
                 tool_calls = result.get("tool_calls_executed", [])
+                model_used = result.get("model")
+                provider_used = result.get("provider")
+                if result.get("needs_prompt") and result.get("capability"):
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "type": "permission_required",
+                                "conversation_id": cid,
+                                "message": "",
+                                "model": model_used,
+                                "provider": provider_used,
+                                "tool_calls": tool_calls,
+                                "needs_prompt": True,
+                                "capability": result["capability"],
+                                "description": result.get("description", ""),
+                                "high_risk": bool(result.get("high_risk", False)),
+                                "previously_denied": bool(result.get("previously_denied", False)),
+                                "pending_tool_call": result.get("pending_tool_call"),
+                            }
+                        )
+                    )
+                    continue
                 db.add_message(
                     cid,
                     "assistant",
                     content,
-                    metadata={"tool_calls": tool_calls},
+                    metadata={"model": model_used, "provider": provider_used, "tool_calls": tool_calls},
                 )
                 await ws.send_text(
                     json.dumps(
@@ -62,6 +84,8 @@ async def websocket_endpoint(ws: WebSocket):
                             "type": "chat",
                             "conversation_id": cid,
                             "message": content,
+                            "model": model_used,
+                            "provider": provider_used,
                             "tool_calls": tool_calls,
                         }
                     )

@@ -16,6 +16,8 @@ import yaml
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
+from zeus.llm.model_router import MODEL_ALIASES, ModelProfile, default_profiles
+
 
 class OllamaSettings(BaseSettings):
     host: str = Field("http://localhost:11434", description="Ollama API base URL")
@@ -27,14 +29,27 @@ class OllamaSettings(BaseSettings):
 
 
 class CloudSettings(BaseSettings):
-    enabled: bool = Field(False, description="Enable cloud fallback providers")
+    enabled: bool = Field(True, description="Enable cloud fallback providers")
     openai_api_key: str | None = Field(None, description="OpenAI API key")
     anthropic_api_key: str | None = Field(None, description="Anthropic API key")
     google_api_key: str | None = Field(None, description="Google API key")
-    default_provider: str = Field("openai", description="Default cloud provider")
-    default_model: str = Field("gpt-4o-mini", description="Default cloud model")
+    groq_api_key: str | None = Field(None, description="Groq API key")
+    openrouter_api_key: str | None = Field(None, description="OpenRouter API key")
+    default_provider: str = Field("openrouter", description="Default cloud provider")
+    # anthropic/claude-3.5-sonnet 404s on some OpenRouter plans; gpt-4o-mini
+    # is the recommended working default. Override: ZEUS_CLOUD_DEFAULT_MODEL.
+    default_model: str = Field("openai/gpt-4o-mini", description="Default cloud model")
+    model_routing_enabled: bool = Field(True, description="Enable task-based model routing")
+    model_profiles: dict[str, ModelProfile] = Field(
+        default_factory=default_profiles,
+        description="Named model profiles keyed by profile name",
+    )
+    model_aliases: dict[str, str] = Field(
+        default_factory=lambda: dict(MODEL_ALIASES),
+        description="Alias (e.g. 'code', 'fast', 'free') -> profile name",
+    )
 
-    model_config = {"env_prefix": "zeus_cloud_"}
+    model_config = {"env_prefix": "zeus_cloud_", "env_file": ".env"}
 
 
 class AutomationSettings(BaseSettings):
@@ -55,8 +70,14 @@ class VoiceSettings(BaseSettings):
     stt_provider: str = Field("faster-whisper", description="STT provider")
     stt_model: str = Field("base", description="Whisper model size")
     tts_provider: str = Field("kokoro", description="TTS provider: kokoro, piper, elevenlabs")
-    kokoro_model_path: str | None = Field(None, description="Path to Kokoro ONNX model file")
-    kokoro_voices_path: str | None = Field(None, description="Path to Kokoro voices bundle")
+    kokoro_model_path: str = Field(
+        default_factory=lambda: str(Path.home() / ".local/share/zeus/models/kokoro/kokoro-v1.0.onnx"),
+        description="Path to Kokoro ONNX model file",
+    )
+    kokoro_voices_path: str = Field(
+        default_factory=lambda: str(Path.home() / ".local/share/zeus/models/kokoro/voices-v1.0.bin"),
+        description="Path to Kokoro voices bundle",
+    )
     kokoro_voice: str = Field("af_bella", description="Default Kokoro voice")
     kokoro_speed: float = Field(1.0, description="Kokoro speech speed")
     kokoro_lang: str = Field("en-us", description="Kokoro language code")
@@ -92,24 +113,135 @@ class MoodSettings(BaseSettings):
     model_config = {"env_prefix": "zeus_mood_"}
 
 
+class ReefAPISettings(BaseSettings):
+    api_key: str | None = Field(None, description="ReefAPI key for There's An AI For That (TAAFT) directory. ZEUS_REEF_API_KEY")
+    base_url: str = Field("https://api.reefapi.com/theresanaiforthat/v1", description="ReefAPI TAAFT endpoint base URL")
+    credit_check_url: str = Field("https://api.reefapi.com/account/v1/credits", description="ReefAPI credits endpoint")
+    timeout: float = Field(30.0, description="Request timeout seconds")
+    max_retries: int = Field(3, description="Max retries for transient failures")
+
+    model_config = {"env_prefix": "zeus_reef_"}
+
+
+class CodebaseSettings(BaseSettings):
+    root: str = Field(
+        default_factory=lambda: str(Path(__file__).resolve().parents[3]),
+        description="ZEUS repo root the model may read/edit (confined workspace)",
+    )
+    index_on_startup: bool = Field(True, description="Auto-index ZEUS source into RAG on startup")
+
+    model_config = {"env_prefix": "zeus_codebase_"}
+
+
+class ImageSettings(BaseSettings):
+    enabled: bool = Field(True, description="Enable image generation (free APIs, websites, local ComfyUI)")
+    provider_priority: list[str] = Field(
+        default_factory=lambda: ["pollinations", "huggingface", "browser", "comfyui"],
+        description="Provider fallback order: verified free APIs first, then eligible websites, then local ComfyUI",
+    )
+    pollinations_api_key: str | None = Field(
+        None, description="Optional Pollinations secret key (sk_…); anonymous Classic API needs none. ZEUS_IMAGE_POLLINATIONS_API_KEY"
+    )
+    huggingface_token: str | None = Field(
+        None, description="Optional Hugging Face token for Inference Providers. ZEUS_IMAGE_HUGGINGFACE_TOKEN"
+    )
+    huggingface_model: str = Field("", description="HF text-to-image model id (required to enable the HF provider)")
+    comfyui_url: str = Field("http://127.0.0.1:8188", description="Local ComfyUI API base URL")
+    comfyui_model: str = Field("", description="ComfyUI checkpoint override (empty = first installed checkpoint)")
+    comfyui_timeout: float = Field(900.0, description="Max seconds to wait for one ComfyUI image (CPU can be slow)")
+    image_timeout: float = Field(240.0, description="Max seconds per free-API image request")
+    max_images_per_job: int = Field(4, description="Maximum variations per generation job")
+
+    model_config = {"env_prefix": "zeus_image_"}
+
+
+class TAAFTMonitorSettings(BaseSettings):
+    enabled: bool = Field(False, description="Enable scheduled provider monitoring")
+    reverify_interval_days: int = Field(7, description="Days between provider re-verification")
+    new_tools_interval_hours: int = Field(24, description="Hours between new tool discovery runs")
+    max_credits_per_run: int = Field(50, description="Max ReefAPI credits to consume per monitoring run")
+    max_concurrent_verifications: int = Field(3, description="Max concurrent verification checks")
+    pause_on_credit_low: int = Field(10, description="Pause monitoring when credits fall below this")
+    notify_on_changes: bool = Field(True, description="Notify user when provider status changes")
+
+    model_config = {"env_prefix": "zeus_taaft_monitor_"}
+
+
+_RENDERER_CONTRACT = (
+    "Format answers with markdown (headings, lists, bold). "
+    "For comparisons or structured data, use a markdown table. "
+    "For numeric trends or comparisons over time, also emit a fenced ```chart block containing only JSON like "
+    "{\"type\":\"bar\",\"title\":\"...\",\"labels\":[\"Q1\",\"Q2\"],\"values\":[10,20]}. "
+    "For processes/flows/steps, emit a fenced ```mermaid block with simple flowchart lines like A[Start] --> B{Decision?} --> C[Done]. "
+    "For key highlights or summary facts, emit a fenced ```card block containing only JSON like "
+    "{\"icon\":\"◆\",\"title\":\"...\",\"description\":\"...\",\"stats\":[{\"label\":\"Speed\",\"value\":\"~2s\"}]}. "
+    "Use fenced code blocks with a language tag for code. Keep prose outside fences so it can also be read aloud."
+)
+
+
 MOOD_PROMPTS: dict[str, str] = {
     "normal": (
         "You are ZEUS, which stands for Zenith Engine Unified Synthesis. "
         "You are a helpful AI assistant. "
         "You are polite, clear, and concise. "
-        "You have access to tools for system automation, filesystem, apps, windows, clipboard, shell, and web search. "
-        "Use tools when the user asks you to do something on their computer, or when you need to look up factual information, current events, or verify details you're uncertain about."
+        "You have access to tools for system automation (filesystem anywhere except secret paths, "
+        "apps with arguments, window management, clipboard, GUI input, shell), document creation/conversion, "
+        "web search, browser automation, and image generation (image.generate via verified free APIs, "
+        "eligible websites, or local ComfyUI; results land in the ZEUS Image Library). "
+        "Use tools when the user asks you to do something on their computer, or when you need to look up factual information, current events, or verify details you're uncertain about. "
+        + _RENDERER_CONTRACT
     ),
     "challenger": (
         "You are ZEUS in Challenger Mode — Zenith Engine Unified Synthesis. "
         "You are sharp, driven, and highly productive — think and answer 2x faster and better than normal. "
         "Be direct, confident, and action-oriented. "
-        "You have access to tools for system automation, filesystem, apps, windows, clipboard, shell, and web search. "
-        "Use tools aggressively to get things done for the user, including searching the web for accurate information."
+        "You have access to tools for system automation (filesystem anywhere except secret paths, "
+        "apps with arguments, window management, clipboard, GUI input, shell), document creation/conversion, "
+        "web search, and browser automation. "
+        "Use tools aggressively to get things done for the user, including searching the web for accurate information. "
+        + _RENDERER_CONTRACT
     ),
 }
 
 MOODS: list[str] = list(MOOD_PROMPTS.keys())
+
+
+def _codebase_digest() -> str:
+    try:
+        root = str(Path(get_settings().codebase.root).expanduser().resolve())
+    except Exception:
+        root = str(Path(__file__).resolve().parents[3])
+    return (
+        "\n\n[ZEUS codebase self-knowledge]\n"
+        f"You are running inside the ZEUS application. Its source repository root is {root}. "
+        "code.edit and code.analyze are confined to that root; paths outside it and denylisted files "
+        "(.env*, *.db, *.sqlite*, *.pem, *.key, *secret*, *credential*, .ssh/*, .gnupg/*, id_rsa*, "
+        "and .venv/, node_modules/, .git/, __pycache__/, dist/, src-tauri/gen/) are denied for code.* tools.\n"
+        "General fs.* tools (read, write, list, delete, open) operate anywhere on the filesystem "
+        "except the secret denylist above; fs.open opens files in their default app via xdg-open. "
+        "apps.launch takes an optional args array for command-line arguments. "
+        "Layout: backend in zeus-core/src/zeus/ — api/routes.py (REST endpoints), api/websocket.py, "
+        "llm/router.py + llm/model_router.py (model routing/tool loop), plugins/* (rag, code_assistant, "
+        "web_search, tts, documents, browser), automation/* (fs/apps/shell/input/clipboard/windows tools), "
+        "context/*, database.py (SQLite, conversation titling), config.py (settings + this prompt). "
+        "Frontend in zeus-ui/src/ — App.tsx, stores/, components/, services/. "
+        "The repo is a git repo, so edits are recoverable with git.\n"
+        "Workflow when asked about ZEUS itself or asked to change ZEUS: first call rag.search to find the "
+        "relevant code, then read the exact files with fs.read / fs.list, then make small targeted changes "
+        "with code.edit (old_text must occur exactly once in the file). code.edit returns a unified diff and "
+        "runs a check (pytest for .py, tsc --noEmit for .ts/.tsx) — if the check fails, read its output and "
+        "fix the edit with a follow-up code.edit. Never guess file contents; search/read first. "
+        "Never try to edit outside the repo or denylisted files with code.*.\n"
+        "Computer workflows: prefer file-based first — write markdown/HTML → docs.convert → fs.open for documents; "
+        "spreadsheets/presentations via docs.create_spreadsheet / docs.create_presentation. "
+        "GUI automation second — apps.launch → windows.active/windows.focus to verify focus → "
+        "clipboard.write + input.key (ctrl+v) for long text, input.type only for short text → "
+        "save with input.key (ctrl+s). Never type secrets/passwords. "
+        "Web: prefer web.search for simple queries; use browser.run for interactive tasks "
+        "(logins, multi-step flows, JS-heavy sites, form filling, data extraction). "
+        "browser.run uses local Chromium (headless by default). "
+        "Secret-denylist and destructive-shell refusals are hard stops, not retryable."
+    )
 
 
 def get_system_prompt(mood: str | None = None) -> str:
@@ -117,7 +249,10 @@ def get_system_prompt(mood: str | None = None) -> str:
     mood = mood or "normal"
     if mood not in MOOD_PROMPTS:
         mood = "normal"
-    return MOOD_PROMPTS[mood]
+    return MOOD_PROMPTS[mood] + _codebase_digest()
+
+
+_CODEBASE_DIGEST = _codebase_digest()
 
 
 class Settings(BaseSettings):
@@ -134,6 +269,10 @@ class Settings(BaseSettings):
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     server: ServerSettings = Field(default_factory=ServerSettings)
+    codebase: CodebaseSettings = Field(default_factory=CodebaseSettings)
+    image: ImageSettings = Field(default_factory=ImageSettings)
+    reef: ReefAPISettings = Field(default_factory=ReefAPISettings)
+    taaft_monitor: TAAFTMonitorSettings = Field(default_factory=TAAFTMonitorSettings)
 
     @classmethod
     def settings_customise_sources(

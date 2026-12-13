@@ -31,9 +31,9 @@ export class ErrorBoundary extends Component<Props, State> {
         <div style={{
           padding: 24,
           textAlign: 'center',
-          color: '#ef4444',
-          background: 'rgba(239, 68, 68, 0.1)',
-          border: '1px solid rgba(239, 68, 68, 0.3)',
+          color: 'var(--accent-red)',
+          background: 'color-mix(in srgb, var(--accent-red) 10%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--accent-red) 35%, transparent)',
           borderRadius: 8,
           margin: 16
         }}>

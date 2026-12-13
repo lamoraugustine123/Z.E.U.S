@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from zeus.automation.applications import close as apps_close, focus as apps_focus, launch as apps_launch, list_running as apps_list_running
@@ -10,6 +11,7 @@ from zeus.automation.filesystem import copy as fs_copy, delete as fs_delete, exi
 from zeus.automation.input import click as input_click, press_key as input_press_key, type_text as input_type_text
 from zeus.automation.shell import run as shell_run
 from zeus.automation.windows import focus_window as win_focus, get_active_window as win_get_active, list_windows as win_list
+from zeus.codebase import get_codebase_root, resolve_general_path
 from zeus.plugins.base import Tool, ZeusPlugin
 from zeus.utils.security import CAPABILITIES, PermissionManager, get_permission_manager
 
@@ -35,7 +37,7 @@ class AutomationPlugin(ZeusPlugin):
             # Filesystem
             Tool(
                 name="fs.read",
-                description="Read the contents of a text file.",
+                description="Read the contents of a text file (anywhere on the filesystem, except secret/credential paths).",
                 parameters={
                     "type": "object",
                     "properties": {"path": {"type": "string", "description": "File path"}},
@@ -47,7 +49,7 @@ class AutomationPlugin(ZeusPlugin):
             ),
             Tool(
                 name="fs.write",
-                description="Write content to a file (creates parent directories).",
+                description="Write content to a file (creates parent directories). Works anywhere on the filesystem except secret/credential paths.",
                 parameters={
                     "type": "object",
                     "properties": {
@@ -62,7 +64,7 @@ class AutomationPlugin(ZeusPlugin):
             ),
             Tool(
                 name="fs.list",
-                description="List files in a directory.",
+                description="List files in a directory (anywhere on the filesystem, except secret/credential paths).",
                 parameters={
                     "type": "object",
                     "properties": {
@@ -86,6 +88,18 @@ class AutomationPlugin(ZeusPlugin):
                 capability="filesystem.delete",
                 handler=self._fs_delete,
             ),
+            Tool(
+                name="fs.open",
+                description="Open a file or directory in the default application (xdg-open on Linux).",
+                parameters={
+                    "type": "object",
+                    "properties": {"path": {"type": "string", "description": "Path to open"}},
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+                capability="apps.launch",
+                handler=self._fs_open,
+            ),
             # Apps
             Tool(
                 name="apps.list",
@@ -96,10 +110,13 @@ class AutomationPlugin(ZeusPlugin):
             ),
             Tool(
                 name="apps.launch",
-                description="Launch an application.",
+                description="Launch an application with optional arguments.",
                 parameters={
                     "type": "object",
-                    "properties": {"app": {"type": "string", "description": "App name"}},
+                    "properties": {
+                        "app": {"type": "string", "description": "App name or path"},
+                        "args": {"type": "array", "items": {"type": "string"}, "description": "Command-line arguments", "default": []},
+                    },
                     "required": ["app"],
                     "additionalProperties": False,
                 },
@@ -107,11 +124,23 @@ class AutomationPlugin(ZeusPlugin):
                 handler=self._apps_launch,
             ),
             Tool(
-                name="apps.close",
-                description="Close an application.",
+                name="apps.focus",
+                description="Focus a window by matching app name against window class/title (Hyprland).",
                 parameters={
                     "type": "object",
-                    "properties": {"app": {"type": "string", "description": "App name"}},
+                    "properties": {"app": {"type": "string", "description": "App name to match"}},
+                    "required": ["app"],
+                    "additionalProperties": False,
+                },
+                capability="apps.control",
+                handler=self._apps_focus,
+            ),
+            Tool(
+                name="apps.close",
+                description="Close a window by matching app name against window class/title (Hyprland).",
+                parameters={
+                    "type": "object",
+                    "properties": {"app": {"type": "string", "description": "App name to match"}},
                     "required": ["app"],
                     "additionalProperties": False,
                 },
@@ -236,95 +265,169 @@ class AutomationPlugin(ZeusPlugin):
 
     # ---------- permission-aware handlers ----------
 
-    async def _check(self, capability: str) -> None:
+    async def _check(self, capability: str) -> dict[str, Any] | None:
         if not self.perm.check(capability):
             if self.perm.needs_prompt(capability):
-                raise PermissionError(f"Permission required: {capability} (prompt user)")
-            raise PermissionError(f"Permission denied: {capability}")
+                return {
+                    "error": f"Permission required: {capability}",
+                    "needs_prompt": True,
+                    "capability": capability,
+                    "description": CAPABILITY_DESCRIPTIONS.get(capability, ""),
+                    "high_risk": capability in HIGH_RISK,
+                    "previously_denied": self.perm.is_denied(capability),
+                }
+            return {"error": f"Permission denied: {capability}"}
+        return None
 
     async def _fs_read(self, path: str) -> dict[str, Any]:
-        await self._check("filesystem.read")
-        if not fs_exists(path):
+        perm_error = await self._check("filesystem.read")
+        if perm_error:
+            return perm_error
+        try:
+            resolved = resolve_general_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc)}
+        if not fs_exists(str(resolved)):
             return {"error": f"Not found: {path}"}
         try:
-            return {"content": fs_read_text(path)}
+            return {"content": fs_read_text(str(resolved))}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _fs_write(self, path: str, content: str) -> dict[str, Any]:
-        await self._check("filesystem.write")
+        perm_error = await self._check("filesystem.write")
+        if perm_error:
+            return perm_error
         try:
-            fs_write_text(path, content)
+            resolved = resolve_general_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc)}
+        try:
+            fs_write_text(str(resolved), content)
             return {"status": "ok", "path": path}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _fs_list(self, path: str = ".", recursive: bool = False) -> dict[str, Any]:
-        await self._check("filesystem.read")
+        perm_error = await self._check("filesystem.read")
+        if perm_error:
+            return perm_error
         try:
-            return {"entries": fs_list_dir(path, recursive=recursive)}
+            resolved = resolve_general_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc)}
+        try:
+            return {"entries": fs_list_dir(str(resolved), recursive=recursive)}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _fs_delete(self, path: str) -> dict[str, Any]:
-        await self._check("filesystem.delete")
+        perm_error = await self._check("filesystem.delete")
+        if perm_error:
+            return perm_error
         try:
-            fs_delete(path)
+            resolved = resolve_general_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc)}
+        if resolved == Path("/") or resolved == Path.home():
+            return {"error": "Refusing to delete root or home directory"}
+        try:
+            fs_delete(str(resolved))
+            return {"status": "ok", "path": path}
+        except Exception as exc:
+            return {"error": str(exc)}
+
+    async def _fs_open(self, path: str) -> dict[str, Any]:
+        perm_error = await self._check("apps.launch")
+        if perm_error:
+            return perm_error
+        try:
+            resolved = resolve_general_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc)}
+        import subprocess
+        try:
+            subprocess.Popen(["xdg-open", str(resolved)], start_new_session=True)
             return {"status": "ok", "path": path}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _apps_list(self) -> dict[str, Any]:
-        await self._check("apps.control")
+        perm_error = await self._check("apps.control")
+        if perm_error:
+            return perm_error
         try:
             return {"apps": apps_list_running()}
         except Exception as exc:
             return {"error": str(exc)}
 
-    async def _apps_launch(self, app: str) -> dict[str, Any]:
-        await self._check("apps.launch")
+    async def _apps_launch(self, app: str, args: list[str] | None = None) -> dict[str, Any]:
+        perm_error = await self._check("apps.launch")
+        if perm_error:
+            return perm_error
         try:
-            return apps_launch(app)
+            return apps_launch(app, args)
+        except Exception as exc:
+            return {"error": str(exc)}
+
+    async def _apps_focus(self, app: str) -> dict[str, Any]:
+        perm_error = await self._check("apps.control")
+        if perm_error:
+            return perm_error
+        try:
+            return apps_focus(app)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _apps_close(self, app: str) -> dict[str, Any]:
-        await self._check("apps.control")
+        perm_error = await self._check("apps.control")
+        if perm_error:
+            return perm_error
         try:
             return apps_close(app)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _windows_list(self) -> dict[str, Any]:
-        await self._check("windows.manage")
+        perm_error = await self._check("windows.manage")
+        if perm_error:
+            return perm_error
         try:
             return {"windows": win_list()}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _windows_focus(self, title: str) -> dict[str, Any]:
-        await self._check("windows.manage")
+        perm_error = await self._check("windows.manage")
+        if perm_error:
+            return perm_error
         try:
             return win_focus(title)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _windows_active(self) -> dict[str, Any]:
-        await self._check("windows.manage")
+        perm_error = await self._check("windows.manage")
+        if perm_error:
+            return perm_error
         try:
             return win_get_active() or {"status": "none"}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _cb_read(self) -> dict[str, Any]:
-        await self._check("clipboard.read")
+        perm_error = await self._check("clipboard.read")
+        if perm_error:
+            return perm_error
         try:
             return {"content": cb_read()}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _cb_write(self, text: str) -> dict[str, Any]:
-        await self._check("clipboard.write")
+        perm_error = await self._check("clipboard.write")
+        if perm_error:
+            return perm_error
         try:
             cb_write(text)
             return {"status": "ok"}
@@ -332,35 +435,45 @@ class AutomationPlugin(ZeusPlugin):
             return {"error": str(exc)}
 
     async def _cb_history(self, limit: int = 20) -> dict[str, Any]:
-        await self._check("clipboard.read")
+        perm_error = await self._check("clipboard.read")
+        if perm_error:
+            return perm_error
         try:
             return {"history": cb_history()[:limit]}
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _input_type(self, text: str) -> dict[str, Any]:
-        await self._check("input.simulate")
+        perm_error = await self._check("input.simulate")
+        if perm_error:
+            return perm_error
         try:
             return input_type_text(text)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _input_key(self, key: str) -> dict[str, Any]:
-        await self._check("input.simulate")
+        perm_error = await self._check("input.simulate")
+        if perm_error:
+            return perm_error
         try:
             return input_press_key(key)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _input_click(self, x: int, y: int) -> dict[str, Any]:
-        await self._check("input.simulate")
+        perm_error = await self._check("input.simulate")
+        if perm_error:
+            return perm_error
         try:
             return input_click(x, y)
         except Exception as exc:
             return {"error": str(exc)}
 
     async def _shell_run(self, command: str, timeout: float = 30.0) -> dict[str, Any]:
-        await self._check("shell.execute")
+        perm_error = await self._check("shell.execute")
+        if perm_error:
+            return perm_error
         try:
             return shell_run(command, timeout=timeout)
         except Exception as exc:
