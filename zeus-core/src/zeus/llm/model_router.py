@@ -107,7 +107,7 @@ def default_profiles() -> dict[str, ModelProfile]:
         ),
         "nemotron-3.5-lightning": ModelProfile(
             provider="openrouter",
-            model="nvidia/nemotron-3.5-lightning:free",
+            model="nvidia/nemotron-3-5-lightning-30b-a3b",
             strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
             cost_tier="free",
             context_window=128_000,
@@ -124,6 +124,41 @@ def default_profiles() -> dict[str, ModelProfile]:
             model="deepseek/deepseel-v4.1-flash",
             strengths=[TaskType.CODE_GENERATION, TaskType.QUICK_RESPONSE],
             cost_tier="low",
+            context_window=128_000,
+        ),
+        "glm-5.3-flash": ModelProfile(
+            provider="openrouter",
+            model="z-ai/glm-5.3-flash",
+            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
+            cost_tier="low",
+            context_window=128_000,
+        ),
+        "gpt-oss-20b": ModelProfile(
+            provider="openrouter",
+            model="openai/gpt-oss-20b",
+            strengths=[TaskType.CODE_GENERATION, TaskType.QUICK_RESPONSE],
+            cost_tier="low",
+            context_window=128_000,
+        ),
+        "laguna-xs-2.1": ModelProfile(
+            provider="openrouter",
+            model="poolside/laguna-xs-2.1",
+            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
+            cost_tier="low",
+            context_window=128_000,
+        ),
+        "llama-3.2-90b-vision-intruct": ModelProfile(
+            provider="openrouter",
+            model="meta/llama-3.2-90b-vision-intruct",
+            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
+            cost_tier="low",
+            context_window=128_000,
+        ),
+        "mstral-large-4-1t-1-52b": ModelProfile(
+            provider="openrouter",
+            model="mistralai/mstral-large-4-1t-1-52b",
+            strengths=[TaskType.REASONING, TaskType.CODE_GENERATION],
+            cost_tier="medium",
             context_window=128_000,
         ),
     }
@@ -149,6 +184,11 @@ MODEL_ALIASES: dict[str, str] = {
     "ultra": "nemotron-3-ultra",
     "moonshot": "moonshot-k2.5",
     "deepseek": "deepseek-v4.1-flash",
+    "glm": "glm-5.3-flash",
+    "gpt-oss": "gpt-oss-20b",
+    "laguna": "laguna-xs-2.1",
+    "llama-vision": "llama-3.2-90b-vision-intruct",
+    "mstral": "mstral-large-4-1t-1-52b",
 }
 
 # Preferred profile per task. Expensive models (Claude Sonnet, GPT-4o) are
