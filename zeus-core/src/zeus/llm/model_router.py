@@ -147,9 +147,9 @@ def default_profiles() -> dict[str, ModelProfile]:
             cost_tier="low",
             context_window=128_000,
         ),
-        "llama-3.2-90b-vision-intruct": ModelProfile(
+        "llama-3.2-90b-vision": ModelProfile(
             provider="openrouter",
-            model="meta/llama-3.2-90b-vision-intruct",
+            model="meta/llama-3.2-90b-vision-instruct",
             strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
             cost_tier="low",
             context_window=128_000,
@@ -187,7 +187,7 @@ MODEL_ALIASES: dict[str, str] = {
     "glm": "glm-5.3-flash",
     "gpt-oss": "gpt-oss-20b",
     "laguna": "laguna-xs-2.1",
-    "llama-vision": "llama-3.2-90b-vision-intruct",
+    "llama-vision": "llama-3.2-90b-vision",
     "mstral": "mstral-large-4-1t-1-52b",
 }
 
