@@ -210,7 +210,7 @@ export function useZeusApi() {
     },
 
     imageFileUrl(imageId: string) {
-      return `http://localhost:8765/api/v1/images/library/${imageId}/file`;
+      return `http://127.0.0.1:8765/api/v1/images/library/${imageId}/file`;
     },
   }), []);
 

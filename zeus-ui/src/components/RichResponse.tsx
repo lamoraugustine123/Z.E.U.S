@@ -407,7 +407,7 @@ function VoiceButton({ content }: { content: string }) {
     setState("loading");
     try {
       const res = await fetch(
-        `http://localhost:8765/api/v1/tts/synthesize?text=${encodeURIComponent(plain)}`,
+        `http://127.0.0.1:8765/api/v1/tts/synthesize?text=${encodeURIComponent(plain)}`,
         { method: "POST" }
       );
       if (!res.ok || (res.headers.get("content-type") || "").includes("application/json")) {

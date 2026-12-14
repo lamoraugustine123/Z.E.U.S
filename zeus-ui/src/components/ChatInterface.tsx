@@ -13,7 +13,7 @@ export default function ChatInterface() {
   const [newTitle, setNewTitle] = useState("");
   const speak = async (text: string) => {
     try {
-      const res = await fetch(`http://localhost:8765/api/v1/tts/synthesize?text=${encodeURIComponent(text)}`, { method: "POST" });
+      const res = await fetch(`http://127.0.0.1:8765/api/v1/tts/synthesize?text=${encodeURIComponent(text)}`, { method: "POST" });
       const buf = await res.arrayBuffer();
       await play(buf);
     } catch (e) {

@@ -1,4 +1,4 @@
-export const API_BASE = "http://localhost:8765";
+export const API_BASE = "http://127.0.0.1:8765";
 
 export async function apiRequest(path: string, options?: RequestInit) {
   const res = await fetch(`${API_BASE}/api/v1${path}`, options);
