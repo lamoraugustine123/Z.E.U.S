@@ -181,7 +181,12 @@ _RENDERER_CONTRACT = (
     "For processes/flows/steps, emit a fenced ```mermaid block with simple flowchart lines like A[Start] --> B{Decision?} --> C[Done]. "
     "For key highlights or summary facts, emit a fenced ```card block containing only JSON like "
     "{\"icon\":\"◆\",\"title\":\"...\",\"description\":\"...\",\"stats\":[{\"label\":\"Speed\",\"value\":\"~2s\"}]}. "
-    "Use fenced code blocks with a language tag for code. Keep prose outside fences so it can also be read aloud."
+    "Use fenced code blocks with a language tag for code. Keep prose outside fences so it can also be read aloud. "
+    "MATHEMATICS AND CALCULATIONS: always present the working step by step, cleanly and professionally, so the user can follow each transformation. "
+    "Use a fenced ```steps block: one 'Step N:' line per step, each step giving a short plain-language explanation followed by the equation on its own $$...$$ display-math line showing the substitution and simplification (e.g. $$x = \\frac{7 \\pm 5}{4}$$). "
+    "State which formula you are using and what each value is before substituting. Keep one transformation per step; do not skip arithmetic. "
+    "End the steps block with an 'Answer:' line containing the final result (with units where relevant). "
+    "Use inline $...$ math in prose for symbols and short expressions. Never dump a wall of unformatted arithmetic or a bare final number without the working."
 )
 
 

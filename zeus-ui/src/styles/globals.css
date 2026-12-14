@@ -4275,6 +4275,25 @@ code {
 .rich-card-stat-label { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
 .rich-card-stat-value { font-weight: 700; color: var(--text-primary); }
 .rich-voice-row { display: flex; align-items: center; gap: 0.6em; margin-top: 0.55em; }
+.rich-response { min-width: 0; max-width: 100%; }
+.rich-response > .rich-chart, .rich-response > .rich-flow, .rich-response > .rich-table-wrap, .rich-response > .rich-code-block, .rich-response > .rich-steps-wrap, .rich-response > .rich-math-display { max-width: 100%; box-sizing: border-box; }
+.rich-response svg, .rich-response img, .rich-response table { max-width: 100%; }
+.rich-math-display { margin: 0.55em 0; padding: 0.55em 0.8em; overflow-x: auto; overflow-y: hidden; text-align: center; font-size: 1.06em; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; scrollbar-width: thin; }
+.rich-math-display .katex-display { margin: 0; padding: 0.1em 0; }
+.rich-math-fallback { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rich-inline-math { display: inline-block; padding: 0 0.12em; font-size: 1.02em; vertical-align: baseline; }
+.rich-steps-wrap { margin: 0.65em 0; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); padding: 0.85em 0.9em 0.7em; }
+.rich-steps { list-style: none; margin: 0; padding: 0; counter-reset: rich-step; }
+.rich-step { position: relative; display: flex; gap: 0.7em; padding: 0.35em 0 0.65em; min-width: 0; }
+.rich-step:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 34px; bottom: -2px; width: 2px; background: var(--border-subtle); }
+.rich-step-badge { flex: 0 0 auto; width: 27px; height: 27px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-cyan); color: var(--bg-surface); font-size: 0.82em; font-weight: 800; line-height: 1; z-index: 1; }
+.rich-step-body { flex: 1 1 auto; min-width: 0; padding-top: 0.15em; }
+.rich-step-text { overflow-wrap: anywhere; }
+.rich-step-body .rich-math-display { margin: 0.4em 0 0.15em; }
+.rich-answer { margin-top: 0.35em; padding: 0.6em 0.8em; border: 1px solid var(--border-bright); border-left: 4px solid var(--accent-cyan); border-radius: 10px; background: var(--bg-input); display: flex; flex-direction: column; gap: 0.25em; min-width: 0; }
+.rich-answer-label { font-size: 0.78em; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-cyan); }
+.rich-answer-value { font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.rich-answer .rich-math-display { margin: 0.15em 0; border: none; background: transparent; padding: 0.2em 0; }
 
 /* Permission Prompt */
 .permission-prompt-overlay {

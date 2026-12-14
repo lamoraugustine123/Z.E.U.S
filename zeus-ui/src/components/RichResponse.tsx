@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import {
   Block,
   CardSpec,
@@ -10,6 +12,24 @@ import {
 
 const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"];
 
+function MathTex({ tex, display = false }: { tex: string; display?: boolean }) {
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(tex, { displayMode: display, throwOnError: false, trust: false, strict: false });
+    } catch {
+      return null;
+    }
+  }, [tex, display]);
+  if (html === null) {
+    return display
+      ? <div className="rich-math-display rich-math-fallback">{tex}</div>
+      : <code className="rich-inline-code">{tex}</code>;
+  }
+  return display
+    ? <div className="rich-math-display" dangerouslySetInnerHTML={{ __html: html }} />
+    : <span className="rich-inline-math" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
 function InlineText({ text }: { text: string }) {
   const segments = useMemo(() => parseInline(text), [text]);
   return (
@@ -17,6 +37,7 @@ function InlineText({ text }: { text: string }) {
       {segments.map((s, i) => {
         switch (s.kind) {
           case "code": return <code key={i} className="rich-inline-code">{s.text}</code>;
+          case "math": return <MathTex key={i} tex={s.text} />;
           case "bold": return <strong key={i}>{s.text}</strong>;
           case "italic": return <em key={i}>{s.text}</em>;
           case "strike": return <s key={i}>{s.text}</s>;
@@ -389,6 +410,35 @@ function CardsView({ cards }: { cards: CardSpec[] }) {
   );
 }
 
+function SolutionStepsView({ block }: { block: Extract<Block, { kind: "steps" }> }) {
+  const answerIsBareTex = !!block.answer && !block.answer.includes("$") && /[=^_\\]/.test(block.answer);
+  return (
+    <div className="rich-steps-wrap">
+      <ol className="rich-steps">
+        {block.steps.map((step, i) => (
+          <li key={i} className="rich-step">
+            <span className="rich-step-badge" aria-hidden="true">{i + 1}</span>
+            <div className="rich-step-body">
+              {step.text && <div className="rich-step-text"><InlineText text={step.text} /></div>}
+              {step.math?.split("\n").map((line, mi) => (
+                <MathTex key={mi} tex={line} display />
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {block.answer && (
+        <div className="rich-answer">
+          <span className="rich-answer-label">✓ Answer</span>
+          {answerIsBareTex
+            ? <MathTex tex={block.answer as string} display />
+            : <span className="rich-answer-value"><InlineText text={block.answer} /></span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VoiceButton({ content }: { content: string }) {
   const [state, setState] = useState<"idle" | "loading" | "playing" | "error">("idle");
   const ctxRef = useRef<AudioContext | null>(null);
@@ -506,6 +556,10 @@ export default function RichResponse({
             );
           case "code":
             return <CodeBlock key={i} lang={block.lang} code={block.code} />;
+          case "math":
+            return <MathTex key={i} tex={block.tex} display />;
+          case "steps":
+            return <SolutionStepsView key={i} block={block} />;
           case "table":
             return <TableView key={i} title={block.title} headers={block.headers} rows={block.rows} />;
           case "chart":
