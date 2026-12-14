@@ -833,6 +833,30 @@ code {
   margin-bottom: 2px;
 }
 
+.model-selector {
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  cursor: pointer;
+  min-width: 160px;
+  max-width: 220px;
+  transition: all var(--transition-fast);
+}
+
+.model-selector:hover {
+  border-color: var(--accent-purple);
+}
+
+.model-selector:focus {
+  outline: none;
+  border-color: var(--accent-purple);
+  box-shadow: 0 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
 .attach-btn {
   flex-shrink: 0;
   width: 40px;
