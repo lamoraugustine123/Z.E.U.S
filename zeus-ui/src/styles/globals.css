@@ -4798,6 +4798,18 @@ code {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  animation: model-option-in 0.2s ease-out backwards;
+}
+
+@keyframes model-option-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .model-selector-option:hover {

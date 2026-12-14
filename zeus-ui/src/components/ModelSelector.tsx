@@ -59,6 +59,7 @@ export default function ModelSelector() {
               <div
                 key={i}
                 className="model-selector-option"
+                style={{ animationDelay: `${i * 40}ms` }}
                 onClick={() => {
                   setSelection({ provider: m.provider, model: m.name || m.model });
                   setOpen(false);
