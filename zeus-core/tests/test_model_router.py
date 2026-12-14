@@ -95,7 +95,7 @@ def test_fallback_chain_primary_first_deduped_includes_default():
 
 def test_cloud_settings_default_model_is_working_openrouter_model():
     c = CloudSettings()
-    assert c.default_model == "openai/gpt-4o-mini"
+    assert c.default_model == "nvidia/nemotron-3-super-120b-a12b"
     assert c.default_provider == "openrouter"
     assert c.model_routing_enabled is True
     assert "gpt-4o-mini" in c.model_profiles

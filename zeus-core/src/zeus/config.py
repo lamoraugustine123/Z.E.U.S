@@ -49,7 +49,7 @@ class CloudSettings(BaseSettings):
         description="Alias (e.g. 'code', 'fast', 'free') -> profile name",
     )
 
-    model_config = {"env_prefix": "zeus_cloud_"}
+    model_config = {"env_prefix": "zeus_cloud_", "env_file": ".env", "extra": "ignore"}
 
 
 class AutomationSettings(BaseSettings):

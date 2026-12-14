@@ -107,7 +107,7 @@ def default_profiles() -> dict[str, ModelProfile]:
         ),
         "nemotron-3.5-lightning": ModelProfile(
             provider="openrouter",
-            model="nvidia/nemotron-3-5-lightning-30b-a3b",
+            model="nvidia/nemotron-3.5-lightning",
             strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
             cost_tier="free",
             context_window=128_000,
@@ -121,7 +121,7 @@ def default_profiles() -> dict[str, ModelProfile]:
         ),
         "deepseek-v4.1-flash": ModelProfile(
             provider="openrouter",
-            model="deepseek/deepseel-v4.1-flash",
+            model="deepseek/deepseek-v4.1-flash",
             strengths=[TaskType.CODE_GENERATION, TaskType.QUICK_RESPONSE],
             cost_tier="low",
             context_window=128_000,
@@ -140,23 +140,9 @@ def default_profiles() -> dict[str, ModelProfile]:
             cost_tier="low",
             context_window=128_000,
         ),
-        "laguna-xs-2.1": ModelProfile(
+        "mistral-large-2512": ModelProfile(
             provider="openrouter",
-            model="poolside/laguna-xs-2.1",
-            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
-            cost_tier="low",
-            context_window=128_000,
-        ),
-        "llama-3.2-90b-vision": ModelProfile(
-            provider="openrouter",
-            model="meta/llama-3.2-90b-vision-instruct",
-            strengths=[TaskType.QUICK_RESPONSE, TaskType.GENERAL_CHAT],
-            cost_tier="low",
-            context_window=128_000,
-        ),
-        "mstral-large-4-1t-1-52b": ModelProfile(
-            provider="openrouter",
-            model="mistralai/mstral-large-4-1t-1-52b",
+            model="mistralai/mistral-large-2512",
             strengths=[TaskType.REASONING, TaskType.CODE_GENERATION],
             cost_tier="medium",
             context_window=128_000,
@@ -186,9 +172,7 @@ MODEL_ALIASES: dict[str, str] = {
     "deepseek": "deepseek-v4.1-flash",
     "glm": "glm-5.3-flash",
     "gpt-oss": "gpt-oss-20b",
-    "laguna": "laguna-xs-2.1",
-    "llama-vision": "llama-3.2-90b-vision",
-    "mstral": "mstral-large-4-1t-1-52b",
+    "mistral": "mistral-large-2512",
 }
 
 # Preferred profile per task. Expensive models (Claude Sonnet, GPT-4o) are
