@@ -6,7 +6,7 @@ export default function ModelSelector() {
   useEffect(() => { init(); fetchModels(); }, []);
   return (
     <select
-      className="setting-select model-selector"
+      className="model-selector"
       value={`${selection.provider || ""}::${selection.model || ""}`}
       onChange={(e) => {
         const [p, m] = e.target.value.split("::");
