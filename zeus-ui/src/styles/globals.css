@@ -4764,8 +4764,8 @@ code {
 }
 
 .model-selector-popover {
-  position: absolute;
-  top: calc(100% + 6px);
+  position: fixed;
+  top: 0;
   left: 0;
   min-width: 220px;
   max-width: 320px;
